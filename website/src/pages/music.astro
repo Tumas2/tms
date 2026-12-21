@@ -1,0 +1,140 @@
+---
+import Site from '../layouts/Site.astro';
+import Icon from '../components/Icon.astro';
+
+const listen = [
+  { icon: 'queue', title: 'One queue, every device', text: 'Pick up exactly where you were, on your phone, your computer or the TV.' },
+  { icon: 'music', title: 'Playlists for you or everyone', text: 'Keep them to yourself or share them with the house. Drag to reorder, or save the queue as a playlist.' },
+  { icon: 'shuffle', title: 'Shuffle and repeat', text: "The way you'd expect, on an album, a playlist or the whole queue." },
+  { icon: 'home', title: 'Something new on Home', text: 'Your most played lately, something random, and Remixed by others.' },
+] as const;
+
+const files = [
+  { title: 'Read from the tags.', text: "Where they're missing, the folder and file names fill in." },
+  { title: 'Fixes go into the file.', text: 'Edit a title in TMS and every other player sees it too.' },
+  { title: 'Move and rename freely.', text: 'A song keeps its plays and playlists wherever its file goes.' },
+  { title: 'Every format plays.', text: 'WMA and ALAC get a copy browsers can play, made in the background.' },
+];
+
+const tidy = [
+  { icon: 'search', title: 'Missing info', text: 'Look songs up on MusicBrainz, or let AcoustID recognise them by how they sound. You pick from the suggestions.' },
+  { icon: 'compare', title: 'Same song?', text: 'Finds the same song in two files, side by side. Keep one, and its plays and playlists move over.' },
+  { icon: 'convert', title: 'Old formats', text: 'Turn WMA files into M4A or FLAC, with their cover inside. The old file waits in the trash for 7 days.' },
+] as const;
+---
+<Site
+  title="Music: TMS"
+  description="Albums, artists and playlists from the music you already have, on every device in your home."
+>
+  <section class="wrap split hero">
+    <div class="section-head">
+      <p class="eyebrow">Music</p>
+      <h1>Your music, from your own files.</h1>
+      <p class="hero-lead">Albums, artists and playlists, made from the music you already have. TMS reads your files' tags, and writes your fixes back into them.</p>
+      <div class="buttons">
+        <a href="/docs/getting-started/install/" class="btn primary">Get started</a>
+        <a href="/docs/library/music/" class="btn quiet">Read the music docs</a>
+      </div>
+    </div>
+    <div class="shot square">Screenshot coming: an album page</div>
+  </section>
+
+  <section class="wrap section">
+    <div class="section-head">
+      <h2>Listen your way</h2>
+      <p class="lead">Start an album in the kitchen and carry on in the car. Your queue lives on the server, not on one device.</p>
+    </div>
+    <div class="tiles">
+      {listen.map((t) => <div class="tile"><Icon name={t.icon} /><h3>{t.title}</h3><p>{t.text}</p></div>)}
+    </div>
+  </section>
+
+  <section class="wrap section split">
+    <div class="shot square">Screenshot coming: editing a song's details</div>
+    <div class="section-head">
+      <h2>Your files stay in charge</h2>
+      <p class="lead">No import step: drop music in a folder and it's there.</p>
+      <ul class="points">
+        {files.map((f) => <li><Icon name="check" /><span><b>{f.title}</b> <span class="muted">{f.text}</span></span></li>)}
+      </ul>
+    </div>
+  </section>
+
+  <section class="wrap section panel">
+    <div class="section-head">
+      <p class="eyebrow">Manage › Music</p>
+      <h2 class="smaller">Tidy up a messy library</h2>
+      <p class="lead">Years of downloads, rips and copies? TMS helps sort them out, and never changes anything until you say so.</p>
+    </div>
+    <div class="tiles fit">
+      {tidy.map((t) => <div class="tile"><Icon name={t.icon} /><h3>{t.title}</h3><p>{t.text}</p></div>)}
+    </div>
+  </section>
+
+  <section class="wrap section split">
+    <div class="section-head">
+      <p class="eyebrow">Offline</p>
+      <h2>Your music in your pocket</h2>
+      <ul class="points">
+        <li><Icon name="download" /><span><b>Download albums and playlists</b> <span class="muted">to the phone or computer before you leave.</span></span></li>
+        <li><Icon name="sync" /><span><b>Keep a playlist</b> <span class="muted">and the phone updates it by itself on home Wi-Fi.</span></span></li>
+        <li><Icon name="phone" /><span><b>Plays with the screen off,</b> <span class="muted">with controls on the lock screen and over Bluetooth.</span></span></li>
+      </ul>
+    </div>
+    <div class="shot square">Screenshot coming: the player on a phone</div>
+  </section>
+
+  <section class="wrap strip">
+    <Icon name="code" />
+    <p><b>For your own scripts.</b> An API on your home network lets jobs next to TMS fill playlists or keep a copy elsewhere in step.</p>
+    <a href="/docs/library/music/" class="more">Music docs →</a>
+  </section>
+</Site>
+
+<style>
+  .hero {
+    padding: 56px 0 96px;
+  }
+  h1 {
+    font-size: clamp(36px, 6vw, 56px);
+    line-height: 1.05;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+  .hero .section-head {
+    gap: 20px;
+    align-items: flex-start;
+  }
+  .hero-lead {
+    margin: 0;
+    font-size: 19px;
+    color: var(--text-2);
+  }
+  .tiles.fit {
+    grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  }
+  .section .smaller {
+    font-size: 32px;
+  }
+  .strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px 32px;
+    background: var(--surface);
+    border-radius: var(--radius);
+    padding: 24px 28px;
+  }
+  .strip p {
+    margin: 0;
+    flex: 1 1 400px;
+    color: var(--text-2);
+  }
+  .strip b {
+    color: var(--text);
+  }
+  .more {
+    font-weight: 700;
+    color: var(--accent-text);
+  }
+</style>

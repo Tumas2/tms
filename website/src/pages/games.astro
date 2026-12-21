@@ -1,0 +1,192 @@
+---
+import Site from '../layouts/Site.astro';
+import Icon from '../components/Icon.astro';
+
+const browser = ['Game Boy', 'Game Boy Color', 'Game Boy Advance', 'NES', 'Super Nintendo', 'Nintendo 64', 'Master System', 'Mega Drive', 'Game Gear'];
+const apps = ['Nintendo DS', 'PlayStation'];
+const powerful = ['PlayStation 2', 'Nintendo Switch'];
+const all = [...browser.slice(0, 3), 'Nintendo DS', ...browser.slice(3), 'PlayStation', ...powerful];
+
+const ways = [
+  { icon: 'browser', title: 'In the browser', text: 'Nothing to install. Open a game and play, with a keyboard or a controller.' },
+  { icon: 'phone', title: 'On your phone', text: 'Touch controls on the screen, or a controller. Download games to play on the go.' },
+  { icon: 'computer', title: 'On your computer', text: 'RetroArch, inside the TMS window on Windows. Windows and Linux.' },
+  { icon: 'tv', title: 'On the TV', text: 'The TMS box by the TV, with a controller.' },
+] as const;
+---
+<Site
+  title="Games: TMS"
+  description="Retro games in the browser, on your phone, your computer and the TV, with saves that follow you."
+>
+  <section class="wrap split hero">
+    <div class="section-head">
+      <p class="eyebrow">Games</p>
+      <h1>Your games, on every screen.</h1>
+      <p class="hero-lead">Retro games in the browser, on your phone, your computer and the TV. Stop on the sofa, carry on in bed: your saves follow you.</p>
+      <div class="buttons">
+        <a href="/docs/getting-started/install/" class="btn primary">Get started</a>
+        <a href="/docs/library/games/" class="btn quiet">Read the games docs</a>
+      </div>
+    </div>
+    <div class="shot square">Screenshot coming: a console's games</div>
+  </section>
+
+  <section class="wrap section">
+    <div class="section-head">
+      <h2>13 consoles, one library</h2>
+      <p class="lead">From the Game Boy to the Switch, all in one place.</p>
+    </div>
+    <div class="tile group">
+      <h3>Every console TMS supports</h3>
+      <div class="chips">{all.map((c) => <span class="chip">{c}</span>)}</div>
+    </div>
+    <div class="groups">
+      <div class="tile group dark">
+        <h3>In the browser <span class="aside">(depends on your device and browser)</span></h3>
+        <p>Nothing to install. Open a game and play.</p>
+        <div class="chips">{browser.map((c) => <span class="chip">{c}</span>)}</div>
+      </div>
+      <div class="tile group dark">
+        <h3>In the apps</h3>
+        <p>Real emulators on your phone, computer or TV box, with controllers and downloads for the trip. Everything from the browser, and more.</p>
+        <div class="chips">{apps.map((c) => <span class="chip">{c}</span>)}</div>
+      </div>
+      <div class="tile group dark">
+        <h3>The powerful ones <span class="aside">(depends on your device)</span></h3>
+        <p>These need a strong device to run well.</p>
+        <div class="chips">{powerful.map((c) => <span class="chip">{c}</span>)}</div>
+      </div>
+    </div>
+    <a href="/docs/library/games/" class="more">What to expect on your device, in the docs →</a>
+  </section>
+
+  <section class="wrap section split">
+    <div class="section-head">
+      <h2>Saves that follow you</h2>
+      <p class="lead">Saves live on your TMS server, not on one device. Every app uses the same emulators, so a save from the phone loads on the TV.</p>
+      <ul class="points">
+        <li><Icon name="check" /><span><b>The game's own save</b> <span class="muted">is the same on every device, for each person.</span></span></li>
+        <li><Icon name="check" /><span><b>8 save-state slots per device,</b> <span class="muted">each with a picture of the moment.</span></span></li>
+        <li><Icon name="check" /><span><b>Backed up every night</b> <span class="muted">with the rest of TMS.</span></span></li>
+      </ul>
+    </div>
+    <div class="shot square">Screenshot coming: save-state slots with pictures</div>
+  </section>
+
+  <section class="wrap section">
+    <div class="section-head">
+      <h2>Play your way</h2>
+      <p class="lead">With a controller, hold Start for a second or press Select + Start to open the game menu in the apps.</p>
+    </div>
+    <div class="tiles">
+      {ways.map((w) => <div class="tile"><Icon name={w.icon} /><h3>{w.title}</h3><p>{w.text}</p></div>)}
+    </div>
+  </section>
+
+  <section class="wrap two">
+    <div class="box">
+      <h2>Adding games is easy</h2>
+      <ul>
+        <li>One folder per console. Folders named after a console are recognised by themselves.</li>
+        <li>Zipped games (zip, 7z, RAR) work as they are.</li>
+        <li>Copies from different regions become one game.</li>
+        <li>Covers and details come from IGDB.</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h2>Bring your own</h2>
+      <p>TMS never comes with games, BIOS files or keys. Play the games you own.</p>
+      <ul>
+        <li><b>PlayStation 2</b> needs a BIOS from your own console.</li>
+        <li><b>Switch</b> needs the keys from your own Switch.</li>
+      </ul>
+      <p class="note">Add them once, in Manage › Libraries.</p>
+    </div>
+  </section>
+</Site>
+
+<style>
+  .hero {
+    padding: 56px 0 96px;
+  }
+  h1 {
+    font-size: clamp(36px, 6vw, 56px);
+    line-height: 1.05;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+  .hero .section-head {
+    gap: 20px;
+    align-items: flex-start;
+  }
+  .hero-lead {
+    margin: 0;
+    font-size: 19px;
+    color: var(--text-2);
+  }
+  .group {
+    gap: 14px;
+  }
+  .group.dark {
+    background: var(--sidebar);
+  }
+  .groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+    gap: 16px;
+  }
+  .aside {
+    font-weight: 500;
+    font-size: 14px;
+    color: var(--text-2);
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chip {
+    background: var(--control);
+    border-radius: var(--radius-sm);
+    padding: 6px 12px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .more {
+    font-weight: 700;
+    color: var(--accent-text);
+  }
+  .two {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+    gap: 16px;
+  }
+  .box {
+    background: var(--sidebar);
+    border-radius: 12px;
+    padding: 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .box h2 {
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+  }
+  .box p {
+    margin: 0;
+    color: var(--text-2);
+  }
+  .box ul {
+    margin: 0;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    color: var(--text-2);
+  }
+  .box b {
+    color: var(--text);
+  }
+</style>

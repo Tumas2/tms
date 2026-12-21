@@ -8,12 +8,12 @@ const media = [
   { icon: 'movies', title: 'Movies', text: 'Posters, cast and genres found for you. Film series like James Bond grouped together.' },
   { icon: 'shows', title: 'Shows', text: 'Seasons and episodes, marked as watched as you go. New episodes land in the right show.' },
   { icon: 'anime', title: 'Anime', text: 'Its own section, with details from AniList. Styled subtitles kept as they were made.' },
-  { icon: 'music', title: 'Music', text: 'Albums, artists and shared playlists. Pick up the queue on another device.' },
+  { icon: 'music', title: 'Music', text: 'Albums, artists and shared playlists. Pick up the queue on another device.', href: '/music/' },
   { icon: 'audiobooks', title: 'Audiobooks', text: 'Chapters, speeds from 0.8× to 2× and a sleep timer.' },
   { icon: 'podcasts', title: 'Podcasts', text: 'Search, paste a feed or import from Pocket Casts. New episodes download by themselves.' },
   { icon: 'youtube', title: 'YouTube', text: 'Videos you saved, sorted by channel, with your own playlists.' },
-  { icon: 'games', title: 'Games', text: 'Retro consoles in the browser, the apps and on the TV. Saves follow you between devices.' },
-] as const;
+  { icon: 'games', title: 'Games', text: 'Retro consoles in the browser, the apps and on the TV. Saves follow you between devices.', href: '/games/' },
+] as { icon: 'movies' | 'shows' | 'anime' | 'music' | 'audiobooks' | 'podcasts' | 'youtube' | 'games'; title: string; text: string; href?: string }[];
 
 const screens = [
   { icon: 'browser', title: 'Any web browser', text: 'Phones and iPhones too. Nothing to install.' },
@@ -75,7 +75,7 @@ const chores = [
     </div>
     <div class="tiles">
       {media.map((m) => (
-        <div class="tile"><Icon name={m.icon} /><h3>{m.title}</h3><p>{m.text}</p></div>
+        <div class="tile"><Icon name={m.icon} /><h3>{m.title}</h3><p>{m.text}</p>{m.href && <a href={m.href} class="tile-link">More about {m.title.toLowerCase()} →</a>}</div>
       ))}
     </div>
   </section>
@@ -188,9 +188,14 @@ http://&lt;your-server&gt;:4100</pre>
   .step-arrow :global(.icon) {
     stroke: var(--text-3);
   }
-  .more {
+  .more,
+  .tile-link {
     font-weight: 700;
     color: var(--accent-text);
+  }
+  .tile-link {
+    font-size: 14px;
+    margin-top: auto;
   }
   .start-steps {
     margin: 8px 0;
