@@ -2,7 +2,7 @@
 title: How media is prepared
 description: How TMS gets your files ready to play on every device.
 sidebar:
-  order: 1
+  order: 2
 ---
 
 Your files come from many places: DVD rips, old downloads, new 4K files. TMS prepares each one once, in the

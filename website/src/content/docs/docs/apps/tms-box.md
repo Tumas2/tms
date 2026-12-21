@@ -2,7 +2,7 @@
 title: The TMS box
 description: Turn a Raspberry Pi 4 into a TV box, and the server too.
 sidebar:
-  order: 1
+  order: 5
 ---
 
 A Raspberry Pi 4 with Raspberry Pi OS Lite (64-bit) can be both the TMS server and the TV box. It works with your TV
