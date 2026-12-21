@@ -6,13 +6,13 @@ import { before, describe, it } from 'remix/test'
 
 import { db, migrateDatabase } from '../data/db.ts'
 import { removeItem } from '../data/remove.ts'
-import { libraries, mediaFiles, mediaItems, movieInfo, onlineMatches, smallVersions, tracks } from '../data/tables.ts'
-import { exportStatus, exportsOn, startExport } from './export.ts'
+import { extraVersions, libraries, mediaFiles, mediaItems, movieInfo, onlineMatches, smallVersions, tracks } from '../data/tables.ts'
+import { exportStatus, exportsOn, resumeExport, startExport, stopExport, suspendExport } from './export.ts'
 import { importStatus, startImport } from './import.ts'
-import { PREPARED_FOLDER } from './prepared-place.ts'
+import { extraDir, PREPARED_FOLDER } from './prepared-place.ts'
 
 async function waitFor<T extends { status: string }>(status: () => T | null): Promise<T | null> {
-  for (let i = 0; i < 200 && status()?.status === 'copying'; i++) await new Promise((resolve) => setTimeout(resolve, 25))
+  for (let i = 0; i < 600 && status()?.status === 'copying'; i++) await new Promise((resolve) => setTimeout(resolve, 25))
   return status()
 }
 
@@ -122,5 +122,113 @@ describe('export and import by drive', () => {
     let file = await db.find(mediaFiles, 'file-x')
     assert.equal(file?.output_height, 720)
     assert.equal(fs.readFileSync(path.join(file!.output_dir!, 'stream_video.m4s'), 'utf8'), 'small')
+  })
+
+  // The queue's worker isn't running here: this does its part.
+  async function made(fileId: string, version: '720p') {
+    for (let i = 0; i < 400; i++) {
+      if (await db.find(extraVersions, { file_id: fileId, version, purpose: 'export' })) break
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+    let file = await db.find(mediaFiles, fileId)
+    let dir = extraDir(file!.output_dir!, version, 'export')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'master.m3u8'), '#EXTM3U made')
+    fs.writeFileSync(path.join(dir, 'stream_video.m4s'), `made ${fileId}`)
+    await db.update(extraVersions, { file_id: fileId, version, purpose: 'export' }, { status: 'done', done_at: 1, size: 5 })
+    return dir
+  }
+
+  async function phase(wanted: string) {
+    for (let i = 0; i < 400 && exportStatus()?.phase !== wanted; i++) await new Promise((resolve) => setTimeout(resolve, 25))
+    assert.equal(exportStatus()?.phase, wanted)
+  }
+
+  let onDrive = (folder: string, id: string) => path.join(folder, 'Movies', PREPARED_FOLDER, `file-${id}`, 'stream_video.m4s')
+
+  async function twoFilms() {
+    fs.rmSync(drive, { recursive: true, force: true })
+    fs.mkdirSync(drive)
+    for (let id of ['a', 'b']) {
+      let dir = path.join(home, PREPARED_FOLDER, `file-${id}`)
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(path.join(home, `${id}.mkv`), 'original')
+      fs.writeFileSync(path.join(dir, 'stream_video.m4s'), 'video')
+      if (await db.find(mediaItems, `movie-${id}`)) continue
+      await db.create(mediaItems, { id: `movie-${id}`, type: 'movie', title: `Film ${id}`, description: null, cover: null, reviewed: true, created_at: 1, updated_at: 1 })
+      await db.create(movieInfo, { item_id: `movie-${id}`, year: 2000, section: 'movies', show_id: null, series_id: null })
+      await db.create(mediaFiles, {
+        id: `file-${id}`, item_id: `movie-${id}`, library_id: 'lib-home', relative_path: `${id}.mkv`, format: 'matroska', size: 8, duration: '10',
+        status: 'ok', created_at: 1, process_status: 'done', process_priority: 0, queued_at: null, processed_at: 1, process_error: null,
+        output_dir: dir, output_height: 1080, chapters: null, tags: null,
+      } as never)
+      await db.create(tracks, { id: `track-${id}`, file_id: `file-${id}`, stream_index: 0, kind: 'video', codec: 'hevc', details: JSON.stringify({ width: 1920, height: 1080 }), raw_language: null, raw_title: null, language: null, name: null, selected: true, output_path: 'stream_video.m3u8' })
+    }
+    await startExport(db, { itemIds: ['movie-a', 'movie-b'], sizes: ['720p'], colours: ['sdr'], originals: false, make: true, drive })
+  }
+
+  it('makes missing versions, copies them and deletes them from the server', async () => {
+    await twoFilms()
+    let first = await made('file-a', '720p')
+    let second = await made('file-b', '720p')
+    let done = await waitFor(exportStatus)
+    assert.equal(done?.status, 'done')
+    assert.deepEqual(done?.problems, [])
+    assert.equal(fs.existsSync(path.dirname(first)), false)
+    assert.equal(fs.existsSync(path.dirname(second)), false)
+    assert.equal((await db.findMany(extraVersions)).length, 0)
+    let [found] = await exportsOn(drive)
+    assert.equal(found.manifest.items.length, 2)
+    assert.equal(fs.readFileSync(onDrive(found.folder, 'b'), 'utf8'), 'made file-b')
+    assert.equal(found.manifest.rows.media_file?.[0]?.output_height, 720)
+    assert.equal(fs.existsSync(path.join(found.folder, '.tms-unfinished')), false)
+  })
+
+  it('goes on without a version that cannot be made', async () => {
+    await twoFilms()
+    await made('file-a', '720p')
+    for (let i = 0; i < 400 && !(await db.find(extraVersions, { file_id: 'file-b', version: '720p', purpose: 'export' })); i++) await new Promise((resolve) => setTimeout(resolve, 25))
+    await db.update(extraVersions, { file_id: 'file-b', version: '720p', purpose: 'export' }, { status: 'failed', error: 'broken' })
+    let done = await waitFor(exportStatus)
+    assert.equal(done?.status, 'done')
+    assert.deepEqual(done?.done, ['Film a'])
+    assert.equal(done?.problems.length, 1)
+  })
+
+  it('keeps the finished films when stopped', async () => {
+    await twoFilms()
+    await made('file-a', '720p')
+    for (let i = 0; i < 400 && exportStatus()?.making?.title !== 'Film b'; i++) await new Promise((resolve) => setTimeout(resolve, 25))
+    stopExport()
+    assert.equal((await waitFor(exportStatus))?.status, 'stopped')
+    let [found] = await exportsOn(drive)
+    assert.deepEqual(found.manifest.items.map((item) => item.id), ['movie-a'])
+    assert.equal(fs.existsSync(onDrive(found.folder, 'a')), true)
+    assert.equal((await db.findMany(extraVersions)).length, 0)
+  })
+
+  it('waits for a drive that was unplugged, also after a restart, and does a damaged film again', async () => {
+    await twoFilms()
+    await made('file-a', '720p')
+    for (let i = 0; i < 400 && exportStatus()?.making?.title !== 'Film b'; i++) await new Promise((resolve) => setTimeout(resolve, 25))
+    fs.renameSync(drive, `${drive}-away`)
+    await phase('no-drive')
+    await made('file-b', '720p')
+    suspendExport()
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    assert.ok(await db.find(extraVersions, { file_id: 'file-b', version: '720p', purpose: 'export' }))
+    await resumeExport(db)
+    await phase('no-drive')
+    assert.equal(fs.existsSync(drive), false)
+    // Film a's file was cut short.
+    let [away] = await exportsOn(`${drive}-away`)
+    fs.writeFileSync(onDrive(away.folder, 'a'), 'ma')
+    fs.renameSync(`${drive}-away`, drive)
+    await made('file-a', '720p')
+    assert.equal((await waitFor(exportStatus))?.status, 'done')
+    let [found] = await exportsOn(drive)
+    assert.equal(found.manifest.items.length, 2)
+    assert.equal(fs.readFileSync(onDrive(found.folder, 'a'), 'utf8'), 'made file-a')
+    assert.equal((await db.findMany(extraVersions)).length, 0)
   })
 })

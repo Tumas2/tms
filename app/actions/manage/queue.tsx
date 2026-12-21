@@ -2,8 +2,8 @@ import type { Handle } from 'remix/component'
 import type { Database } from 'remix/data-table'
 
 import { fileItem, fileTracks } from '../../data/relations.ts'
-import { libraries, mediaFiles, mediaItems, sdrVersions, smallVersions } from '../../data/tables.ts'
-import type { MediaFile, MediaItem, SmallVersion, Track } from '../../data/tables.ts'
+import { extraVersions, libraries, mediaFiles, mediaItems, sdrVersions, smallVersions } from '../../data/tables.ts'
+import type { CopyVersion, ExtraPurpose, MediaFile, MediaItem, SmallVersion, Track } from '../../data/tables.ts'
 import { getCurrentJob, isPaused } from '../../media/queue.ts'
 import { routes } from '../../routes.ts'
 import { LiveBar, LiveEta, LiveProgress } from '../../ui/public/live.tsx'
@@ -18,20 +18,28 @@ import { Document, ManageTabs } from '../document.tsx'
 
 type Row = MediaFile & { item: MediaItem | null; tracks: Track[] }
 // A 720p version, with its file's item: for a download, or a copy for a library that keeps both; or an SDR copy of an
-// HDR or 10-bit video (source 'sdr', its library keeps them).
-type SmallRow = Omit<SmallVersion, 'source'> & { source: SmallVersion['source'] | 'sdr'; item: MediaItem | null }
+// HDR or 10-bit video (source 'sdr', its library keeps them); or a copy for an export (source 'extra').
+type SmallRow = Omit<SmallVersion, 'source'> & { source: SmallVersion['source'] | 'sdr' | 'extra'; extra?: { version: CopyVersion; purpose: ExtraPurpose }; item: MediaItem | null }
+
+const COPY_NAMES: Record<CopyVersion, string> = { '1080p': '1080p', '720p': '720p', sdr: '1080p SDR', '720p-sdr': '720p SDR' }
+
+function goesFirst(row: SmallRow): boolean {
+  return row.source === 'download' || row.source === 'extra'
+}
 
 // What a 720p job is, by why it exists.
 function smallLabel(row: SmallRow): string {
+  if (row.extra) return `${COPY_NAMES[row.extra.version]}, for ${row.extra.purpose === 'export' ? 'an export' : 'a download'} (deleted from here after)`
   return row.source === 'sdr' ? 'SDR copy (for TV boxes)' : row.source === 'library' ? '720p copy (its library keeps both)' : '720p, for a download'
 }
 
 function removeHref(row: SmallRow): string {
-  return row.source === 'sdr' ? routes.manage.removeSdr.href({ fileId: row.file_id }) : removeHref(row)
+  if (row.extra) return routes.manage.removeExtra.href({ fileId: row.file_id, ...row.extra })
+  return row.source === 'sdr' ? routes.manage.removeSdr.href({ fileId: row.file_id }) : routes.manage.removeSmall.href({ fileId: row.file_id })
 }
 
 function retryHref(row: SmallRow): string {
-  return row.source === 'sdr' ? routes.manage.retrySdr.href({ fileId: row.file_id }) : retryHref(row)
+  return row.source === 'sdr' ? routes.manage.retrySdr.href({ fileId: row.file_id }) : routes.manage.retrySmall.href({ fileId: row.file_id })
 }
 
 export interface QueueData {
@@ -57,6 +65,8 @@ async function loadSmall(db: Database, status: 'processing' | 'queued' | 'failed
   let rows: (Omit<SmallRow, 'item'>)[] = [
     ...(await db.findMany(smallVersions, { where: { status }, orderBy: ['queued_at', 'asc'] })),
     ...(await db.findMany(sdrVersions, { where: { status }, orderBy: ['queued_at', 'asc'] })).map((row) => ({ ...row, source: 'sdr' as const })),
+    // A failed one isn't listed: the export says so, and goes on without it.
+    ...(status === 'failed' ? [] : await db.findMany(extraVersions, { where: { status }, orderBy: ['queued_at', 'asc'] })).map((row) => ({ ...row, source: 'extra' as const, extra: { version: row.version, purpose: row.purpose } })),
   ]
   let result: SmallRow[] = []
   for (let row of rows) {
@@ -232,12 +242,12 @@ export function QueuePage(handle: Handle<{ data: QueueData }>) {
 
         <h3>Preparing now</h3>
         {small.processing.map((row) => (
-          <div key={row.file_id} class="queue-now">
+          <div key={removeHref(row)} class="queue-now">
             <div class="row-main">
               <SmallLink row={row} />
               <span class="muted">
                 {smallLabel(row)} ·{' '}
-                <LiveProgress itemId={row.item?.id ?? ''} kind={row.source === 'sdr' ? 'sdr' : '720p'} label={progress !== null ? `preparing ${Math.round(progress * 100)}%` : 'preparing'} /> ·{' '}
+                <LiveProgress itemId={row.item?.id ?? ''} kind={row.source === 'sdr' || row.source === 'extra' ? row.source : '720p'} label={progress !== null ? `preparing ${Math.round(progress * 100)}%` : 'preparing'} /> ·{' '}
                 <LiveEta itemId={row.item?.id ?? ''} progress={progress} startedAt={startedAt} />
               </span>
             </div>
@@ -267,13 +277,13 @@ export function QueuePage(handle: Handle<{ data: QueueData }>) {
           <h3 style="margin: 0">Waiting ({waiting})</h3>
           {waiting > 0 && <PostButton href={routes.manage.clearQueue.href()} label="Remove all waiting" />}
         </div>
-        {/* 720p for a download goes first; SDR copies and a library's 720p copies come after the full versions. */}
-        {small.queued.some((row) => row.source === 'download') && (
+        {/* 720p for a download and copies for an export go first; SDR copies and a library's 720p copies come after the full versions. */}
+        {small.queued.some((row) => goesFirst(row)) && (
           <ul class="rows">
             {small.queued
-              .filter((row) => row.source === 'download')
+              .filter((row) => goesFirst(row))
               .map((row) => (
-                <li key={row.file_id} class="row">
+                <li key={removeHref(row)} class="row">
                   <span class="row-main">
                     <SmallLink row={row} />
                     <span class="muted">{smallLabel(row)}</span>
@@ -305,17 +315,17 @@ export function QueuePage(handle: Handle<{ data: QueueData }>) {
             ))}
           </ol>
         )}
-        {small.queued.some((row) => row.source !== 'download') && (
+        {small.queued.some((row) => !goesFirst(row)) && (
           <details class="queue-later">
             <summary>
-              Then {small.queued.filter((row) => row.source !== 'download').length} copies: SDR copies for TV boxes, then 720p copies for libraries
+              Then {small.queued.filter((row) => !goesFirst(row)).length} copies: SDR copies for TV boxes, then 720p copies for libraries
               that keep both versions
             </summary>
             <ul class="rows">
               {small.queued
-                .filter((row) => row.source !== 'download')
+                .filter((row) => !goesFirst(row))
                 .map((row) => (
-                  <li key={row.file_id} class="row">
+                  <li key={removeHref(row)} class="row">
                     <span class="row-main">
                       <SmallLink row={row} />
                       <span class="muted">{smallLabel(row)}</span>
@@ -331,7 +341,7 @@ export function QueuePage(handle: Handle<{ data: QueueData }>) {
         {small.failed.length > 0 && (
           <ul class="rows">
             {small.failed.map((row) => (
-              <li key={row.file_id} class="row">
+              <li key={removeHref(row)} class="row">
                 <span class="row-main">
                   <SmallLink row={row} />
                   <span class="muted">{smallLabel(row)}</span>

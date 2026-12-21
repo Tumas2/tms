@@ -18,7 +18,7 @@ export interface SubtitleSource {
 // keeps both, and an SDR copy of an HDR or 10-bit video. The viewer picks; the pick is remembered on this device for
 // the next videos. The box's player takes the SDR copy by itself when its profile says (the Raspberry Pi 4).
 export interface VideoVersion {
-  id: 'full' | '720p' | 'sdr'
+  id: 'full' | '1080p' | '720p' | 'sdr' | '720p-sdr'
   // e.g. "1080p", "4K", "720p".
   label: string
   src: string
@@ -286,7 +286,7 @@ export const Player = clientEntry(import.meta.url, function Player(handle: Handl
     window.addEventListener('pagehide', () => void box.stop().catch(() => {}))
     let { startPosition, subtitles, title, context, audioLanguages } = handle.props
     let src = version().src
-    let sdr = version().id === 'full' ? handle.props.versions.find((v) => v.id === 'sdr') : undefined
+    let sdr = version().id === 'full' ? (handle.props.versions.find((v) => v.id === 'sdr') ?? handle.props.versions.find((v) => v.id === '720p-sdr')) : undefined
     let absolute = (url: string) => new URL(url, window.location.href).href
     let session: number | null = null
     window.addEventListener(

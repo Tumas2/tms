@@ -96,7 +96,7 @@ export default createController(routes.transfer, {
       )
     },
     async exportStart(context) {
-      let body = (await context.request.json().catch(() => null)) as { itemIds?: unknown; sizes?: unknown; colours?: unknown; originals?: unknown; drive?: unknown } | null
+      let body = (await context.request.json().catch(() => null)) as { itemIds?: unknown; sizes?: unknown; colours?: unknown; originals?: unknown; make?: unknown; drive?: unknown } | null
       let list = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [])
       let sizes = list(body?.sizes).filter((v): v is ExportSize => EXPORT_SIZES.some((s) => s.value === v))
       let colours = list(body?.colours).filter((v): v is ExportColour => EXPORT_COLOURS.some((c) => c.value === v))
@@ -107,7 +107,7 @@ export default createController(routes.transfer, {
       if (!(await places()).some((place) => place.kind === 'drive' && place.path === drive)) return Response.json({ error: 'Pick a drive.' }, { status: 400 })
       if (sizes.length === 0 && !originals) return Response.json({ error: 'Pick at least one size, or the originals.' }, { status: 400 })
       try {
-        return Response.json(await startExport(context.db, { itemIds, sizes, colours, originals, drive }), { headers: JSON_HEADERS })
+        return Response.json(await startExport(context.db, { itemIds, sizes, colours, originals, make: body?.make === true, drive }), { headers: JSON_HEADERS })
       } catch (error) {
         return Response.json({ error: (error as Error).message }, { status: 409 })
       }

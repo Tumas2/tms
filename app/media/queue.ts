@@ -4,12 +4,13 @@ import type { Database } from 'remix/data-table'
 
 import { dataDir } from '../data/db.ts'
 import { notify } from '../data/notifications.ts'
-import { libraries, mediaFiles, mediaItems, sdrVersions, smallVersions, tracks } from '../data/tables.ts'
-import { canMakeSdr, canMakeSmall, makeSdrVersion, makeSmallVersion, processFile, SDR_FOLDER, SMALL_AUDIO_BPS, SMALL_BOX, SMALL_FOLDER, SMALL_VIDEO_BPS } from './process.ts'
+import { extraVersions, libraries, mediaFiles, mediaItems, sdrVersions, smallVersions, tracks } from '../data/tables.ts'
+import type { CopyVersion, ExtraPurpose } from '../data/tables.ts'
+import { canMakeSdr, canMakeSmall, makeCopy, makeSdrVersion, makeSmallVersion, processFile, SDR_FOLDER, SMALL_AUDIO_BPS, SMALL_BOX, SMALL_FOLDER, SMALL_VIDEO_BPS } from './process.ts'
 import { scaleAbove1080p, videoFormat } from '../data/settings.ts'
 import { bump } from './versions.ts'
 import { getCurrentJob, setCurrentJob } from '../data/current-job.ts'
-import { isPreparedDir, preparedDirFor, processedDir } from './prepared-place.ts'
+import { extraDir, isPreparedDir, preparedDirFor, processedDir } from './prepared-place.ts'
 import type { CurrentJob } from '../data/current-job.ts'
 
 // One file at a time. Files enter the queue when imported, or with "Convert now" / "Add them to the queue".
@@ -142,6 +143,36 @@ export async function deleteSdrVersions(db: Database, fileIds: string[]) {
   bump('queue')
 }
 
+// Asks for an extra copy (table extra_version), for an export or a download. Nothing happens if it's made or on its way.
+export async function enqueueExtra(db: Database, fileId: string, version: CopyVersion, purpose: ExtraPurpose) {
+  let existing = await db.find(extraVersions, { file_id: fileId, version, purpose })
+  if (existing && existing.status !== 'failed') return
+  await db.query(extraVersions).upsert({ file_id: fileId, version, purpose, status: 'queued', queued_at: Date.now(), done_at: null, size: null, error: null })
+  bump('queue')
+  wakeUp?.()
+}
+
+// Deletes an extra copy: its folder and row, or its place in the queue; stops it when it's being made.
+export async function deleteExtra(db: Database, fileId: string, version: CopyVersion, purpose: ExtraPurpose) {
+  if (current?.fileId === fileId && current.extra?.version === version && current.extra.purpose === purpose) stopCurrent?.('remove')
+  let file = await db.find(mediaFiles, fileId)
+  if (file?.output_dir && isPreparedDir(file.output_dir)) {
+    let dir = extraDir(path.resolve(file.output_dir), version, purpose)
+    fs.rmSync(dir, { recursive: true, force: true })
+    fs.rmSync(`${dir}.tmp`, { recursive: true, force: true })
+    // The for-export folder itself, once empty.
+    if (purpose !== 'kept') {
+      try {
+        fs.rmdirSync(path.dirname(dir))
+      } catch {
+        // Not empty, or never made.
+      }
+    }
+  }
+  await db.delete(extraVersions, { file_id: fileId, version, purpose })
+  bump('queue')
+}
+
 // Stops the conversion that's running and puts it back in line (before restoring a backup).
 export function stopForRestore() {
   stopCurrent?.('pause')
@@ -192,12 +223,14 @@ export async function clearQueue(db: Database) {
   }
   await db.deleteMany(smallVersions, { where: { status: 'queued' } })
   await db.deleteMany(sdrVersions, { where: { status: 'queued' } })
+  await db.deleteMany(extraVersions, { where: { status: 'queued' } })
   bump('queue')
 }
 
-// What runs next: "Convert now" files and 720p versions for downloads first (oldest first), then the
-// rest, then SDR copies, then 720p copies for libraries that keep both (so a whole library doesn't hold up new videos).
-export async function nextJob(db: Database): Promise<{ kind: 'full' | '720p' | 'sdr'; fileId: string } | null> {
+// What runs next: "Convert now" files and 720p versions for downloads first (oldest first), then copies for an export
+// or a download (someone is waiting, and an export asks for one film's at a time), then the rest, then SDR copies, then
+// 720p copies for libraries that keep both (so a whole library doesn't hold up new videos).
+export async function nextJob(db: Database): Promise<{ kind: 'full' | '720p' | 'sdr' | 'extra'; fileId: string; extra?: CurrentJob['extra'] } | null> {
   let full = await db.findOne(mediaFiles, {
     where: { process_status: 'queued' },
     orderBy: [
@@ -206,6 +239,8 @@ export async function nextJob(db: Database): Promise<{ kind: 'full' | '720p' | '
     ],
   })
   let small = await db.findOne(smallVersions, { where: { status: 'queued', source: 'download' }, orderBy: ['queued_at', 'asc'] })
+  let extra = small ? null : await db.findOne(extraVersions, { where: { status: 'queued' }, orderBy: ['queued_at', 'asc'] })
+  if (extra && !(full && full.process_priority > 0)) return { kind: 'extra', fileId: extra.file_id, extra: { version: extra.version, purpose: extra.purpose } }
   if (full && (!small || (full.process_priority > 0 && (full.queued_at ?? 0) <= (small.queued_at ?? 0)))) return { kind: 'full', fileId: full.id }
   if (small) return { kind: '720p', fileId: small.file_id }
   let sdr = await db.findOne(sdrVersions, { where: { status: 'queued' }, orderBy: ['queued_at', 'asc'] })
@@ -221,6 +256,7 @@ export function startWorker(db: Database) {
     await db.updateMany(mediaFiles, { process_status: 'queued' }, { where: { process_status: 'processing' } })
     await db.updateMany(smallVersions, { status: 'queued' }, { where: { status: 'processing' } })
     await db.updateMany(sdrVersions, { status: 'queued' }, { where: { status: 'processing' } })
+    await db.updateMany(extraVersions, { status: 'queued' }, { where: { status: 'processing' } })
     fs.mkdirSync(processedDir, { recursive: true })
 
     while (true) {
@@ -235,6 +271,7 @@ export function startWorker(db: Database) {
       }
       if (next.kind === '720p') await runSmallJob(db, next.fileId)
       else if (next.kind === 'sdr') await runSdrJob(db, next.fileId)
+      else if (next.extra) await runExtraJob(db, next.fileId, next.extra)
       else await runJob(db, next.fileId)
     }
   })().catch((error) => console.error('Processing worker stopped:', error))
@@ -296,9 +333,10 @@ async function runJob(db: Database, fileId: string) {
         // Notes aren't errors, but they're useful to see (e.g. skipped image subtitles).
         process_error: result.notes.length > 0 ? result.notes.join('\n') : null,
       })
-      // Preparing again replaced the folder, and with it any 720p version or SDR copy (they would be out of date).
+      // Preparing again replaced the folder, and with it any other version (they would be out of date).
       await tx.delete(smallVersions, fileId)
       await tx.delete(sdrVersions, fileId)
+      await tx.deleteMany(extraVersions, { where: { file_id: fileId } })
     })
     // Prepared again somewhere new (its library's folder now): the old copy goes.
     if (file.output_dir && path.resolve(file.output_dir) !== path.resolve(outputDir) && isPreparedDir(file.output_dir)) {
@@ -444,6 +482,68 @@ async function runSdrJob(db: Database, fileId: string) {
     else {
       console.error(`Making the SDR copy of ${file.relative_path} failed:`, error)
       await db.update(sdrVersions, fileId, { status: 'failed', error: (error as Error).message.slice(0, 2000) })
+    }
+  } finally {
+    current = null
+    setCurrentJob(null)
+    stopCurrent = null
+    bump('queue')
+  }
+}
+
+// Makes an extra copy, in its own folder (extraDir). Removed from the queue meanwhile: its row goes, which is how the
+// export waiting for it knows.
+async function runExtraJob(db: Database, fileId: string, extra: NonNullable<CurrentJob['extra']>) {
+  let key = { file_id: fileId, ...extra }
+  let file = await db.find(mediaFiles, fileId)
+  if (!file) {
+    await db.delete(extraVersions, key)
+    return
+  }
+  let library = await db.find(libraries, file.library_id)
+  let fileTracks = await db.findMany(tracks, { where: { file_id: file.id }, orderBy: ['stream_index', 'asc'] })
+  current = { fileId, kind: 'extra', extra, progress: 0, startedAt: Date.now() }
+  setCurrentJob(current)
+  await db.update(extraVersions, key, { status: 'processing', error: null })
+  bump('queue')
+  let controller = new AbortController()
+  let stop: { reason: 'pause' | 'remove' | null } = { reason: null }
+  stopCurrent = (reason) => {
+    stop.reason = reason
+    controller.abort()
+  }
+
+  try {
+    if (file.process_status !== 'done' || !file.output_dir) throw new Error('The file isn’t prepared yet.')
+    if (!library) throw new Error('Library not found.')
+    let sourcePath = path.join(library.root_path, file.relative_path)
+    if (!fs.existsSync(sourcePath)) throw new Error(`Original file not found: ${sourcePath}`)
+    let disk = fs.statfsSync(file.output_dir)
+    let free = disk.bavail * disk.bsize
+    let small = extra.version === '720p' || extra.version === '720p-sdr'
+    let expected = small ? (Number(file.duration ?? 0) * (SMALL_VIDEO_BPS * 1.5 + SMALL_AUDIO_BPS * 2)) / 8 : Number(file.size ?? 0)
+    if (free < expected + 1e9) throw new Error(`Not enough free space (${Math.round(free / 1e9)} GB free).`)
+
+    let size = await makeCopy({
+      version: extra.version,
+      dir: extraDir(file.output_dir, extra.version, extra.purpose),
+      sourcePath,
+      file,
+      tracks: fileTracks,
+      onProgress: (fraction) => {
+        if (current) current.progress = fraction
+      },
+      signal: controller.signal,
+      format: await videoFormat(db),
+      sdr: library.colours === 'sdr',
+    })
+    await db.update(extraVersions, key, { status: 'done', done_at: Date.now(), size, error: null })
+  } catch (error) {
+    if (stop.reason === 'pause') await db.update(extraVersions, key, { status: 'queued' })
+    else if (stop.reason === 'remove') await db.delete(extraVersions, key)
+    else {
+      console.error(`Making the ${extra.version} copy of ${file.relative_path} failed:`, error)
+      await db.update(extraVersions, key, { status: 'failed', error: (error as Error).message.slice(0, 2000) })
     }
   } finally {
     current = null

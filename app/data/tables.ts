@@ -267,6 +267,30 @@ export const sdrVersions = table({
 
 export type SdrVersion = TableRow<typeof sdrVersions>
 
+export const copyVersions = ['1080p', '720p', 'sdr', '720p-sdr'] as const
+export const extraPurposes = ['kept', 'export', 'download'] as const
+export type CopyVersion = (typeof copyVersions)[number]
+export type ExtraPurpose = (typeof extraPurposes)[number]
+
+// More copies of a prepared video, next to the 720p and SDR ones: kept ('1080p' of a bigger video, '720p-sdr'), or
+// made for one export or download and deleted after. Their folders: extraDir in app/media/prepared-place.ts.
+export const extraVersions = table({
+  name: 'extra_version',
+  primaryKey: ['file_id', 'version', 'purpose'],
+  columns: {
+    file_id: c.text(),
+    version: c.enum(copyVersions),
+    purpose: c.enum(extraPurposes),
+    status: c.enum(smallStatuses),
+    queued_at: c.integer().nullable(),
+    done_at: c.integer().nullable(),
+    size: c.integer().nullable(),
+    error: c.text().nullable(),
+  },
+})
+
+export type ExtraVersion = TableRow<typeof extraVersions>
+
 export const trackKinds = ['video', 'audio', 'subtitle'] as const
 
 export const tracks = table({

@@ -64,7 +64,7 @@ export default createController(routes.watch, {
       if (!file?.output_dir || file.process_status !== 'done') return new Response('Not found', { status: 404 })
 
       // Live H.264 for browsers without HEVC (app/media/live.ts): <version>/live/master.m3u8, index.m3u8, seg-<n>.ts.
-      let live = /^(?:(720p|sdr)\/)?live\/(master\.m3u8|index\.m3u8|seg-(\d+)\.ts)$/.exec(context.params.path)
+      let live = /^(?:(1080p|720p|sdr|720p-sdr)\/)?live\/(master\.m3u8|index\.m3u8|seg-(\d+)\.ts)$/.exec(context.params.path)
       if (live) {
         let variantDir = live[1] ? path.join(file.output_dir, live[1]) : file.output_dir
         if (!fs.existsSync(path.join(variantDir, 'stream_video.m4s'))) return new Response('Not found', { status: 404 })

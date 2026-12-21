@@ -5,7 +5,7 @@ import type { Database } from 'remix/data-table'
 import { rawSql } from 'remix/data-table'
 
 import { dataDir, dbFile, migrateDatabase } from '../data/db.ts'
-import { mediaFiles, podcastInfo, settings, smallVersions } from '../data/tables.ts'
+import { extraVersions, mediaFiles, podcastInfo, sdrVersions, settings, smallVersions } from '../data/tables.ts'
 import { stopForRestore } from './queue.ts'
 import { bump } from './versions.ts'
 
@@ -219,6 +219,8 @@ export async function restoreBackup(db: Database, name: string): Promise<BackupI
   // Work that was running when the backup was made starts again.
   await db.updateMany(mediaFiles, { process_status: 'queued' }, { where: { process_status: 'processing' } })
   await db.updateMany(smallVersions, { status: 'queued' }, { where: { status: 'processing' } })
+  await db.updateMany(sdrVersions, { status: 'queued' }, { where: { status: 'processing' } })
+  await db.updateMany(extraVersions, { status: 'queued' }, { where: { status: 'processing' } })
   await db.updateMany(podcastInfo, { download_status: 'queued' }, { where: { download_status: 'downloading' } })
 
   // The images: the backup's copy goes in place of today's (which are in the backup just made).

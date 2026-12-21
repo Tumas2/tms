@@ -27,8 +27,8 @@ export const LiveReload = clientEntry(
 )
 
 // "preparing 41%" while the file is being converted; otherwise the label from the server.
-// kind '720p': the smaller version for downloading, on the Queue page; 'sdr': an SDR copy.
-export const LiveProgress = clientEntry(import.meta.url, function LiveProgress(handle: Handle<{ itemId: string; label: string; kind?: 'full' | '720p' | 'sdr' }>) {
+// kind '720p': the smaller version for downloading, on the Queue page; 'sdr': an SDR copy; 'extra': a copy for an export.
+export const LiveProgress = clientEntry(import.meta.url, function LiveProgress(handle: Handle<{ itemId: string; label: string; kind?: 'full' | '720p' | 'sdr' | 'extra' }>) {
   let progress: number | null = null
   subscribe(handle.signal, (status) => {
     let current = status.queue.current

@@ -1,9 +1,8 @@
 import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { EXPORT_COLOURS, EXPORT_SIZES, pickVersions, versionBytes } from './export-versions.ts'
+import { EXPORT_COLOURS, EXPORT_SIZES, pickVersions, VERSION_NAMES, versionBytes } from './export-versions.ts'
 import type { ExportColour, ExportSize, FileBytes, FileVersions } from './export-versions.ts'
-
 
 // Manage › Export and Manage › Import.
 
@@ -32,6 +31,10 @@ type Videos = 'prepared' | 'originals' | 'both'
 
 interface ExportJob {
   status: 'copying' | 'done' | 'failed' | 'stopped'
+  phase: 'copying' | 'making' | 'no-drive'
+  making: { title: string; version: string; progress: number | null } | null
+  toMake: number
+  queuePaused: boolean
   drive: string
   bytesTotal: number
   bytesDone: number
@@ -39,6 +42,7 @@ interface ExportJob {
   done: string[]
   items: number
   error: string | null
+  problems: string[]
 }
 
 function percent(done: number, total: number): number {
@@ -56,23 +60,40 @@ interface Choice {
   sizes: ExportSize[]
   colours: ExportColour[]
   originals: boolean
+  // Make the versions that are missing.
+  make: boolean
 }
 
-// What one item comes to with this choice, and the ticked sizes it lacks.
-function itemCost(item: ExportItemInfo, choice: Choice): { bytes: number; missing: ExportSize[]; nothing: boolean } {
+// What one item comes to with this choice, the versions to make for it, and the ticked sizes it lacks.
+function itemCost(item: ExportItemInfo, choice: Choice): { bytes: number; make: string[]; seconds: number; missing: ExportSize[]; nothing: boolean } {
   let bytes = 0
   let missing = new Set<ExportSize>()
+  let make: string[] = []
+  let seconds = 0
   let taken = false
   for (let file of item.files) {
-    let picked = pickVersions(file.v, choice.sizes, choice.colours.length ? choice.colours : ['hdr', 'sdr'])
-    bytes += versionBytes(file.b, picked.keys) + (choice.originals ? file.b.original : 0)
+    let picked = pickVersions(file.v, choice.sizes, choice.colours.length ? choice.colours : ['hdr', 'sdr'], choice.make)
+    make.push(...picked.make.map((key) => VERSION_NAMES[key]))
+    seconds += picked.make.length * file.b.seconds
+    bytes += versionBytes(file.b, picked.keys, picked.make) + (choice.originals ? file.b.original : 0)
     for (let size of picked.missing) missing.add(size)
     if (picked.keys.length > 0 || (choice.originals && file.b.original > 0)) taken = true
   }
-  return { bytes, missing: [...missing], nothing: !taken }
+  return { bytes, make, seconds, missing: [...missing], nothing: !taken }
 }
 
 const SIZE_NAMES: Record<ExportSize, string> = { full: 'full', '1080p': '1080p', '720p': '720p' }
+
+function Problems(handle: Handle<{ list: string[] }>) {
+  return () =>
+    handle.props.list.length > 0 && (
+      <ul class="error">
+        {handle.props.list.map((problem) => (
+          <li>{problem}</li>
+        ))}
+      </ul>
+    )
+}
 
 export const ExportPicker = clientEntry(
   import.meta.url,
@@ -91,7 +112,7 @@ export const ExportPicker = clientEntry(
     let picked = new Set<string>()
     let open = new Set<string>()
     let lastIndex: number | null = null
-    let choice: Choice = { sizes: ['full'], colours: ['hdr', 'sdr'], originals: false }
+    let choice: Choice = { sizes: ['full'], colours: ['hdr', 'sdr'], originals: false, make: false }
     let drive = handle.props.drives[0]?.path ?? ''
     let job = handle.props.status
     let problem: string | null = null
@@ -130,7 +151,7 @@ export const ExportPicker = clientEntry(
       let response = await fetch('/api/export', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ itemIds, sizes: choice.sizes, colours: choice.colours, originals: choice.originals, drive }),
+        body: JSON.stringify({ itemIds, sizes: choice.sizes, colours: choice.colours, originals: choice.originals, make: choice.make, drive }),
       }).catch(() => null)
       starting = false
       let answer = (await response?.json().catch(() => null)) as { error?: string } | null
@@ -165,22 +186,41 @@ export const ExportPicker = clientEntry(
       let { drives, onDrive } = handle.props
       let driveName = drives.find((d) => d.path === (job?.drive ?? drive))?.name ?? 'the drive'
       if (job && job.status === 'copying') {
+        let gone = job.phase === 'no-drive'
+        // How long it takes is only known while nothing is left to make.
+        let left = gone || job.making || job.toMake > 0 ? '' : minutesLeft(job.bytesDone, job.bytesTotal, job.startedAt)
         return (
           <section class="form-card" aria-labelledby="export-copying">
-            <h2 id="export-copying">Copying to {driveName}</h2>
+            <h2 id="export-copying">{gone ? 'Waiting for the drive' : `${job.making ? 'Exporting' : 'Copying'} to ${driveName}`}</h2>
+            {gone && (
+              <p class="error" role="status">
+                The drive was disconnected. Plug it in again to continue.
+              </p>
+            )}
             <p style="display: flex; justify-content: space-between; margin: 0 0 8px">
               <strong>{percent(job.bytesDone, job.bytesTotal)} %</strong>
               <span class="muted">
-                {formatSize(job.bytesDone)} of {formatSize(job.bytesTotal)} {minutesLeft(job.bytesDone, job.bytesTotal, job.startedAt) && `· ${minutesLeft(job.bytesDone, job.bytesTotal, job.startedAt)}`}
+                {formatSize(job.bytesDone)} of {job.toMake > 0 && 'about '}
+                {formatSize(job.bytesTotal)} {left && `· ${left}`}
               </span>
             </p>
             <span class="progress-bar">
               <span style={`width: ${percent(job.bytesDone, job.bytesTotal)}%`} />
             </span>
+            {job.making && (
+              <p style="margin: 12px 0 0">
+                Making the {job.making.version} version of {job.making.title}
+                {job.making.progress !== null ? `: ${Math.floor(job.making.progress * 100)} %` : job.queuePaused ? '. The queue is paused: resume it in Manage › Queue.' : ': waiting for its turn in the queue'}
+              </p>
+            )}
             <p class="muted">
-              {job.done.length} of {job.items} done{job.current ? ` · now: ${job.current}` : ''}. You can leave this page; it carries on. Don't unplug
-              the drive until it says it's safe.
+              {job.done.length} of {job.items} done{job.current && !job.making ? ` · now: ${job.current}` : ''}
+              {job.toMake > 0 && ` · ${job.toMake} ${job.toMake === 1 ? 'version' : 'versions'} to make`}.{' '}
+              {gone
+                ? "It goes on by itself when the drive is back. Stop: what's already on the drive stays there."
+                : "You can leave this page; it carries on. Don't unplug the drive until it says it's safe."}
             </p>
+            <Problems list={job.problems} />
             <button type="button" mix={on('click', () => void fetch('/api/export/stop', { method: 'POST' }).then(() => poll()))}>
               Stop
             </button>
@@ -194,6 +234,8 @@ export const ExportPicker = clientEntry(
       let costs = [...chosenMovies, ...chosenEpisodes].map((item) => itemCost(item, choice))
       let bytes = costs.reduce((sum, c) => sum + c.bytes, 0)
       let skipped = costs.filter((c) => c.nothing).length
+      let toMake = costs.reduce((sum, c) => sum + c.make.length, 0)
+      let hours = costs.reduce((sum, c) => sum + c.seconds, 0) / 3600
       let free = drives.find((d) => d.path === drive)?.free ?? 0
       let showCount = handle.props.shows.filter((row) => pickedItems('shows', row).length > 0).length
       let there = new Set(onDrive[drive] ?? [])
@@ -212,18 +254,31 @@ export const ExportPicker = clientEntry(
         if (none) parts.push(`${none} skipped`)
         return parts.join(', ')
       }
+      let making = (items: ExportItemInfo[]) => {
+        let versions = items.flatMap((item) => itemCost(item, choice).make)
+        if (versions.length === 0) return ''
+        return items.length === 1 ? `will be made: ${versions.join(', ')}` : `${versions.length} ${versions.length === 1 ? 'version' : 'versions'} will be made`
+      }
       return (
         <>
           {job?.status === 'done' && (
             <div class="form-card" role="status">
               <strong>Done: safe to unplug {driveName}.</strong>
               <p class="muted" style="margin: 4px 0 0">
-                {job.items} {job.items === 1 ? 'thing is' : 'things are'} on the drive. Plug it into the other TMS: it asks whether to import them.
+                {job.done.length} {job.done.length === 1 ? 'thing is' : 'things are'} on the drive. Plug it into the other TMS: it asks whether to import them.
               </p>
+              <Problems list={job.problems} />
             </div>
           )}
-          {job?.status === 'failed' && <p class="error">The export failed: {job.error}. What was copied was removed again.</p>}
-          {job?.status === 'stopped' && <p class="muted">Stopped. What was copied was removed again.</p>}
+          {job?.status === 'failed' && (
+            <div>
+              <p class="error">
+                The export failed: {job.error} {job.done.length > 0 && `The ${job.done.length} finished before that ${job.done.length === 1 ? 'is' : 'are'} on the drive.`}
+              </p>
+              <Problems list={job.problems} />
+            </div>
+          )}
+          {job?.status === 'stopped' && <p class="muted">Stopped. {job.done.length > 0 ? `What's already on the drive stays: ${job.done.length} of ${job.items}.` : 'Nothing was finished yet.'}</p>}
           <div class="transfer-grid">
             <section aria-labelledby="export-pick">
               <h2 id="export-pick" style="margin-top: 0">1 · Pick what goes</h2>
@@ -287,6 +342,7 @@ export const ExportPicker = clientEntry(
                   let shown = items.length ? items : row.items
                   let size = shown.reduce((sum, item) => sum + itemCost(item, choice).bytes, 0)
                   let warn = warning(shown)
+                  let made = making(shown)
                   let onIt = row.items.every((item) => there.has(item.id))
                   let isOpen = open.has(row.id)
                   return (
@@ -308,10 +364,12 @@ export const ExportPicker = clientEntry(
                             {row.sub}
                             {onIt && ' · on the drive already'}
                           </span>
+                          {made && <span class="muted">{made}</span>}
                           {warn && <span class="muted" style="color: var(--warning, #f2b56b)">{warn}</span>}
                         </span>
                       </label>
                       <span class="row-side">
+                        {made && 'about '}
                         {formatSize(size)}
                         {tab === 'shows' && row.seasons.length > 1 && (
                           <button
@@ -332,6 +390,7 @@ export const ExportPicker = clientEntry(
                           {row.seasons.map((season) => {
                             let seasonItems = row.items.filter((item) => season.itemIds.includes(item.id))
                             let seasonWarn = warning(seasonItems)
+                            let seasonMade = making(seasonItems)
                             return (
                               <li key={season.id}>
                                 <label class="check-line">
@@ -347,6 +406,7 @@ export const ExportPicker = clientEntry(
                                     <span>
                                       {season.label} · {season.itemIds.length} {season.itemIds.length === 1 ? 'episode' : 'episodes'}
                                     </span>
+                                    {seasonMade && <span class="muted">{seasonMade}</span>}
                                     {seasonWarn && <span class="muted" style="color: var(--warning, #f2b56b)">{seasonWarn}</span>}
                                   </span>
                                 </label>
@@ -397,8 +457,24 @@ export const ExportPicker = clientEntry(
                 ))}
               </div>
               <p class="muted" style="font-size: 14px">
-                Every ticked size that exists goes along. HDR ticked but a film only has SDR (or the other way round): it takes what's there. Nothing
-                is made now: a missing size is marked in the list.
+                {choice.make
+                  ? "You get exactly what's ticked. A film that has no HDR, or is smaller than a ticked size, goes as it is."
+                  : "Every ticked size that exists goes along. HDR ticked but a film only has SDR (or the other way round): it takes what's there. A missing size is marked in the list."}
+              </p>
+              <label class="check-line">
+                <input
+                  type="checkbox"
+                  checked={choice.make}
+                  mix={on('change', (event) => {
+                    choice = { ...choice, make: (event.currentTarget as HTMLInputElement).checked }
+                    handle.update()
+                  })}
+                />
+                Make missing versions for this export
+              </label>
+              <p class="muted" style="font-size: 14px">
+                Made on the server, copied to the drive, then deleted from the server. Versions you already have stay. This can take long: up to the
+                film's own length for each version, more on a slow computer.
               </p>
               <label class="check-line">
                 <input
@@ -436,8 +512,16 @@ export const ExportPicker = clientEntry(
                   {showCount > 0 && ` (${chosenEpisodes.length} episodes)`}
                   {skipped > 0 && `, ${skipped} skipped`}
                 </span>
-                <strong>{formatSize(bytes)}</strong>
+                <strong>
+                  {toMake > 0 && 'about '}
+                  {formatSize(bytes)}
+                </strong>
               </p>
+              {toMake > 0 && (
+                <p class="muted" style="margin: 0 0 4px">
+                  {toMake} {toMake === 1 ? 'version' : 'versions'} to make, {hours < 1 ? 'under an hour' : `${Math.round(hours)} ${Math.round(hours) === 1 ? 'hour' : 'hours'}`} of video.
+                </p>
+              )}
               {nothingTicked && <p class="error">Tick a size, or the originals.</p>}
               {drive && bytes > 0 && (bytes < free ? <p class="muted" style="margin: 0">Fits, with {formatSize(free - bytes)} to spare.</p> : <p class="error">Doesn't fit: {formatSize(free)} free.</p>)}
               {problem && <p class="error">{problem}</p>}

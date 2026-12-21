@@ -22,6 +22,7 @@ import {
   movieSeries,
   onlineMatches,
   people,
+  extraVersions,
   sdrVersions,
   settings,
   smallVersions,
@@ -449,6 +450,10 @@ async function addItem(db: Database, manifest: ExportManifest, ids: Ids, folder:
       }
       if (hasPrepared && fs.existsSync(path.join(prepared, 'sdr', 'master.m3u8'))) {
         await create(tx, sdrVersions, { file_id: file.id, status: 'done', queued_at: now, done_at: now, size: folderBytes(path.join(prepared, 'sdr')), error: null })
+      }
+      for (let version of ['1080p', '720p-sdr'] as const) {
+        if (!hasPrepared || !fs.existsSync(path.join(prepared, version, 'master.m3u8'))) continue
+        await create(tx, extraVersions, { file_id: file.id, version, purpose: 'kept', status: 'done', queued_at: now, done_at: now, size: folderBytes(path.join(prepared, version)), error: null })
       }
     }
   })

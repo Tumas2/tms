@@ -5,9 +5,9 @@ import { igdbSettings, setIgdbKeys } from '../../media/igdb.ts'
 import { wakeGameLookup } from '../../media/game-lookup.ts'
 
 import { setScaleAbove1080p, setVideoFormat } from '../../data/settings.ts'
-import { smallVersions } from '../../data/tables.ts'
+import { copyVersions, extraPurposes, smallVersions } from '../../data/tables.ts'
 import { routes } from '../../routes.ts'
-import { clearQueue, enqueue, enqueueSdr, enqueueSmall, removeFromQueue, removeSdrFromQueue, removeSmallFromQueue, setPaused } from '../../media/queue.ts'
+import { clearQueue, deleteExtra, enqueue, enqueueSdr, enqueueSmall, removeFromQueue, removeSdrFromQueue, removeSmallFromQueue, setPaused } from '../../media/queue.ts'
 import { loadQueue, QueuePage } from './queue.tsx'
 import { BackupsPage, loadBackups } from './backups.tsx'
 import { makeBackup, setBackupFolder } from '../../media/backups.ts'
@@ -62,6 +62,12 @@ export default createController(routes.manage, {
     },
     async removeSdr(context) {
       await removeSdrFromQueue(context.db, [context.params.fileId])
+      return redirect(routes.manage.queue.href(), 303)
+    },
+    async removeExtra(context) {
+      let version = copyVersions.find((v) => v === context.params.version)
+      let purpose = extraPurposes.find((p) => p === context.params.purpose)
+      if (version && purpose && purpose !== 'kept') await deleteExtra(context.db, context.params.fileId, version, purpose)
       return redirect(routes.manage.queue.href(), 303)
     },
     async retrySdr(context) {

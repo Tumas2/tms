@@ -10,7 +10,7 @@ import { tileColour } from '../../ui/public/icons.tsx'
 import { audioCodes } from '../../ui/public/languages.ts'
 import { ChapterList, NowPlaying } from '../../ui/public/player-ui.tsx'
 import { fileTracks } from '../../data/relations.ts'
-import { mediaFiles, mediaItems, progress, sdrVersions, smallVersions, songs } from '../../data/tables.ts'
+import { extraVersions, mediaFiles, mediaItems, progress, sdrVersions, smallVersions, songs } from '../../data/tables.ts'
 import { songSession } from '../../data/music-player.ts'
 import type { MediaItem } from '../../data/tables.ts'
 import { removeFromUpNext } from '../../data/up-next.ts'
@@ -135,6 +135,12 @@ export const watchPage = createAction(routes.watch.show, async (context) => {
   // The SDR copy of an HDR or 10-bit video: weak boxes play it by themselves (their profile says so).
   if ((await context.db.find(sdrVersions, file.id))?.status === 'done') {
     versions.push({ id: 'sdr', label: `${heightLabel(Math.min(fullHeight ?? 1080, 1080))} SDR`, src: routes.watch.stream.href({ fileId: file.id, path: `${SDR_FOLDER}/master.m3u8` }) })
+  }
+
+  // Other kept copies (they come with an export).
+  for (let extra of await context.db.findMany(extraVersions, { where: { file_id: file.id, purpose: 'kept', status: 'done' } })) {
+    if (extra.version !== '1080p' && extra.version !== '720p-sdr') continue
+    versions.push({ id: extra.version, label: extra.version === '1080p' ? '1080p' : '720p SDR', src: routes.watch.stream.href({ fileId: file.id, path: `${extra.version}/master.m3u8` }) })
   }
 
   // Resume where the user left off, unless they finished it, barely started or asked to start over.

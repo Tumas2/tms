@@ -7,7 +7,7 @@ import { fitBox, fittedSize, FULL_HD_BOX, preparedHeight, SDR_FOLDER, sizeInside
 import type { Fit } from '../data/video-size.ts'
 export { fittedSize, preparedHeight, SDR_FOLDER, sizeInside, SMALL_BOX, SMALL_FOLDER }
 export type { Fit }
-import type { MediaFile, Track } from '../data/tables.ts'
+import type { CopyVersion, MediaFile, Track } from '../data/tables.ts'
 
 // Turns one original file into streaming files (HLS, one file per track) plus WebVTT subtitles.
 // The original is only read. Output goes into its own folder, written to a temp folder first.
@@ -451,53 +451,6 @@ function smallVideoArgs(track: Track, mode: EncodeMode, size: { width: number; h
   }
 }
 
-// Makes the smaller 720p version (see SMALL_RATE) from the original, in <outputDir>/720p/. The full
-// version's subtitles are used as they are. Returns its size in bytes.
-export async function makeSmallVersion(options: SmallOptions): Promise<number> {
-  let { sourcePath, outputDir, file, tracks, onProgress, signal, format = 'hevc' } = options
-  let video = tracks.find((t) => t.kind === 'video' && t.selected)
-  let audio = tracks.filter((t) => t.kind === 'audio' && t.selected)
-  if (!video) throw new Error('No video track selected.')
-  let sdr = Boolean(options.sdr) && isTenBit(video)
-  let size = sizeInside(video, SMALL_BOX)
-  if (!size) throw new Error('The video is 720p or smaller already.')
-
-  let dir = path.join(outputDir, SMALL_FOLDER)
-  let tmpDir = `${dir}.tmp`
-  fs.rmSync(tmpDir, { recursive: true, force: true })
-  fs.mkdirSync(tmpDir, { recursive: true })
-  try {
-    let buildArgs = (mode: EncodeMode) => {
-      let v = sdr ? sdrVideoArgs(video!, mode, size!, format, true) : smallVideoArgs(video!, mode, size!, format)
-      return [
-        ...v.input,
-        '-i', sourcePath,
-        '-map', `0:${video!.stream_index}`,
-        ...audio.flatMap((track) => ['-map', `0:${track.stream_index}`]),
-        ...v.output,
-        ...audio.flatMap((_track, i) => [`-c:a:${i}`, 'aac', `-ac:a:${i}`, '2', `-b:a:${i}`, SMALL_AUDIO_BITRATE]),
-        ...hlsOutput(tmpDir, audio),
-      ]
-    }
-    // The GPU path can't deinterlace, so interlaced video starts with the next one.
-    let modes: EncodeMode[] = sdr
-      ? sdrModes(video, format)
-      : formatFor(video, format) === 'h264' && piEncoder() ? ['pi', 'cpu'] : !fs.existsSync(RENDER_DEVICE) ? ['cpu'] : isInterlaced(video) ? ['hardware', 'cpu'] : ['gpu', 'hardware', 'cpu']
-    await runFirstWorking(modes, buildArgs, file.duration ? Number(file.duration) : null, onProgress, signal)
-    fixMasterPlaylist(
-      path.join(tmpDir, 'master.m3u8'),
-      audio.map((track, i) => trackLabel(track, `Audio ${i + 1}`)),
-    )
-    await indexFolder(tmpDir)
-    fs.rmSync(dir, { recursive: true, force: true })
-    fs.renameSync(tmpDir, dir)
-    return fs.readdirSync(dir).reduce((sum, name) => sum + fs.statSync(path.join(dir, name)).size, 0)
-  } catch (error) {
-    fs.rmSync(tmpDir, { recursive: true, force: true })
-    throw error
-  }
-}
-
 // --- SDR copies ---
 // HDR and 10-bit videos also as 1080p, 8-bit, normal colours (SDR), in <outputDir>/sdr/, for devices that can't play
 // them smoothly: the Raspberry Pi 4 draws 10-bit video at about 19 frames a second (films stutter), the SDR copy at
@@ -578,36 +531,46 @@ export function sdrIsSlow(): boolean {
   return Boolean(piEncoder()) || !fs.existsSync(RENDER_DEVICE)
 }
 
-export interface SdrOptions extends SmallOptions {}
+export interface CopyOptions extends Omit<SmallOptions, 'outputDir'> {
+  version: CopyVersion
+  // The folder it's made in.
+  dir: string
+}
 
-// Makes the SDR copy from the original, in <outputDir>/sdr/. The full version's subtitles are used as they are.
-// Returns its size in bytes.
-export async function makeSdrVersion(options: SdrOptions): Promise<number> {
-  let { sourcePath, outputDir, file, tracks, onProgress, signal, format = 'hevc' } = options
+// Makes one copy of a video from the original: '1080p' and '720p' in the full version's colours, 'sdr' (1080p at most)
+// and '720p-sdr' in normal ones. The full version's subtitles are used as they are. Returns its size in bytes.
+export async function makeCopy(options: CopyOptions): Promise<number> {
+  let { sourcePath, dir, version, file, tracks, onProgress, signal, format = 'hevc' } = options
   let video = tracks.find((t) => t.kind === 'video' && t.selected)
   let audio = tracks.filter((t) => t.kind === 'audio' && t.selected)
   if (!video) throw new Error('No video track selected.')
-  if (!isTenBit(video)) throw new Error('The video is 8-bit SDR already.')
-  let size = sizeInside(video, FULL_HD_BOX)
+  let small = version === '720p' || version === '720p-sdr'
+  let asSdr = version === 'sdr' || version === '720p-sdr'
+  if (asSdr && !isTenBit(video)) throw new Error('The video is 8-bit SDR already.')
+  let sdr = asSdr || (Boolean(options.sdr) && isTenBit(video))
+  let size = sizeInside(video, small ? SMALL_BOX : FULL_HD_BOX)
+  if (!size && version !== 'sdr') throw new Error(`The video is ${small ? '720p' : '1080p'} or smaller already.`)
 
-  let dir = path.join(outputDir, SDR_FOLDER)
   let tmpDir = `${dir}.tmp`
   fs.rmSync(tmpDir, { recursive: true, force: true })
   fs.mkdirSync(tmpDir, { recursive: true })
   try {
     let buildArgs = (mode: EncodeMode) => {
-      let v = sdrVideoArgs(video!, mode, size, format)
+      let v = sdr ? sdrVideoArgs(video!, mode, size, format, small) : small ? smallVideoArgs(video!, mode, size!, format) : videoArgs(video!, mode, true, format)
       return [
         ...v.input,
         '-i', sourcePath,
         '-map', `0:${video!.stream_index}`,
         ...audio.flatMap((track) => ['-map', `0:${track.stream_index}`]),
         ...v.output,
-        ...audio.flatMap((track, i) => audioArgs(track, i)),
+        ...audio.flatMap((track, i) => (small ? [`-c:a:${i}`, 'aac', `-ac:a:${i}`, '2', `-b:a:${i}`, SMALL_AUDIO_BITRATE] : audioArgs(track, i))),
         ...hlsOutput(tmpDir, audio),
       ]
     }
-    let modes = sdrModes(video, format)
+    // The GPU path can't deinterlace, so interlaced video starts with the next one.
+    let modes: EncodeMode[] = sdr
+      ? sdrModes(video, format)
+      : formatFor(video, format) === 'h264' && piEncoder() ? ['pi', 'cpu'] : !fs.existsSync(RENDER_DEVICE) ? ['cpu'] : isInterlaced(video) ? ['hardware', 'cpu'] : ['gpu', 'hardware', 'cpu']
     await runFirstWorking(modes, buildArgs, file.duration ? Number(file.duration) : null, onProgress, signal)
     fixMasterPlaylist(
       path.join(tmpDir, 'master.m3u8'),
@@ -621,4 +584,14 @@ export async function makeSdrVersion(options: SdrOptions): Promise<number> {
     fs.rmSync(tmpDir, { recursive: true, force: true })
     throw error
   }
+}
+
+// The 720p copy, in <outputDir>/720p/ (see SMALL_RATE).
+export function makeSmallVersion(options: SmallOptions): Promise<number> {
+  return makeCopy({ ...options, version: '720p', dir: path.join(options.outputDir, SMALL_FOLDER) })
+}
+
+// The SDR copy, in <outputDir>/sdr/.
+export function makeSdrVersion(options: SmallOptions): Promise<number> {
+  return makeCopy({ ...options, version: 'sdr', dir: path.join(options.outputDir, SDR_FOLDER) })
 }

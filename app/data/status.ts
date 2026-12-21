@@ -14,7 +14,7 @@ export interface LiveStatus {
   queue: {
     paused: boolean
     // kind: preparing the file, or making its 720p version for downloading.
-    current: { fileId: string; itemId: string | null; kind: 'full' | '720p' | 'sdr'; progress: number; startedAt: number } | null
+    current: { fileId: string; itemId: string | null; kind: 'full' | '720p' | 'sdr' | 'extra'; progress: number; startedAt: number } | null
     waiting: number
     done: number
     failed: number

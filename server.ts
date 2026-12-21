@@ -12,6 +12,7 @@ import { startPodcastWorker } from './app/media/podcasts.ts'
 import { startMusicWorker } from './app/media/music-scan.ts'
 import { startSongTrashWorker } from './app/media/music-trash.ts'
 import { startSameSongWorker } from './app/media/same-song.ts'
+import { resumeExport, suspendExport } from './app/media/export.ts'
 import { startWorker, stopForRestore } from './app/media/queue.ts'
 import { startScanWorker } from './app/media/scan.ts'
 import { attachNowPlaying, closeNowPlaying } from './app/media/now-playing.ts'
@@ -29,6 +30,8 @@ await migrateDatabase()
 await applyTimeZone(db)
 // Tests import the router directly, so the worker only starts with the real server.
 startWorker(db)
+// An export that was running when TMS stopped goes on.
+void resumeExport(db).catch((error) => console.error('Continuing the export failed:', error))
 startPodcastWorker(db)
 startBackupWorker(db)
 startLookupWorker(db)
@@ -78,6 +81,7 @@ function shutdown() {
 
   shuttingDown = true
   // A conversion running is stopped (it's back in the queue at the next start), not left running on its own.
+  suspendExport()
   stopForRestore()
   closeNowPlaying()
   server.close(() => (stopAnnouncing?.() ?? Promise.resolve()).then(() => db.close()).finally(() => process.exit(0)))

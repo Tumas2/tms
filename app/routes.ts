@@ -382,6 +382,7 @@ export const routes = route({
     removeSmall: post('/manage/queue/remove-720p/:fileId'),
     retrySmall: post('/manage/queue/retry-720p/:fileId'),
     removeSdr: post('/manage/queue/remove-sdr/:fileId'),
+    removeExtra: post('/manage/queue/remove-extra/:fileId/:version/:purpose'),
     retrySdr: post('/manage/queue/retry-sdr/:fileId'),
     // The old 720p page: goes to Libraries, where the 720p copies are now.
     smallVersions: get('/manage/720p'),

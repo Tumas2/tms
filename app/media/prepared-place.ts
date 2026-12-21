@@ -2,6 +2,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 
 import { dataDir } from '../data/db.ts'
+import type { CopyVersion, ExtraPurpose } from '../data/tables.ts'
 
 // Where a file's prepared versions live: with its library, on the same drive as the original, in a hidden folder at
 // the library's top, so originals and prepared versions are in the same place and preparing happens where there's
@@ -27,6 +28,12 @@ export function preparedDirFor(library: { root_path: string } | null, fileId: st
     }
   }
   return path.join(processedDir, fileId)
+}
+
+// Where an extra copy (table extra_version) goes, inside the file's prepared folder: a kept one in its own folder, one
+// made for an export or a download apart from those, so deleting it never touches a kept one.
+export function extraDir(outputDir: string, version: CopyVersion, purpose: ExtraPurpose): string {
+  return purpose === 'kept' ? path.join(outputDir, version) : path.join(outputDir, `for-${purpose}`, version)
 }
 
 // Whether a folder is a file's prepared folder TMS made, so it may be deleted: inside TMS's own folder, or one level
