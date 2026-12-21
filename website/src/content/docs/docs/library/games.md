@@ -18,20 +18,31 @@ Details and covers come from IGDB. See [Online info and keys](/docs/library/onli
 
 ## Where each console plays
 
-| Console | Browser | Apps (phone, computer, TV box) |
-| --- | --- | --- |
-| Game Boy, Game Boy Color, Game Boy Advance | Yes | Yes |
-| Nintendo DS | Yes | Yes |
-| NES, Super Nintendo, Nintendo 64 | Yes | Yes |
-| Master System, Mega Drive, Game Gear | Yes | Yes |
-| PlayStation | Yes | Yes |
-| PlayStation 2 | No | Yes (not on x86 Android) |
-| Nintendo Switch | No | TMS box only |
+| Console | Browser | Android app | Windows and Linux app | TMS box |
+| --- | --- | --- | --- | --- |
+| Game Boy, Game Boy Color, Game Boy Advance | Yes | Yes | Yes | Yes |
+| NES, Super Nintendo, Nintendo 64 | Yes | Yes | Yes | Yes |
+| Master System, Mega Drive, Game Gear | Yes | Yes | Yes | Yes |
+| Nintendo DS, PlayStation | Yes | Yes | Yes | Yes |
+| PlayStation 2 | No | Yes, not on x86 phones | Yes | Yes |
+| Nintendo Switch | No | No | No | Yes |
 
 - In the browser, games run in [EmulatorJS](https://emulatorjs.org).
 - The apps use real emulators: libretro cores, through LibretroDroid on Android and RetroArch on computers and the
-  TMS box. Switch games play in Eden on the box.
+  TMS box. Switch games play in Eden, on the box only.
 - TMS hands the same emulators to every app, so a device needs no internet for them.
+
+## What to expect
+
+"Yes" above means the console *can* play there. How well it plays depends on your device, and in the browser on the
+browser too.
+
+- **Older consoles** (the Game Boys, NES, Super Nintendo, Master System, Mega Drive, Game Gear) run on almost
+  anything, browsers included. Nintendo 64 usually does too.
+- **Nintendo DS and PlayStation** need a bit more. If a game stutters in the browser, try the app: its emulators
+  usually run faster.
+- **PlayStation 2 and Switch** need a strong device: a recent phone, a good computer, or a TMS box built on a PC. A
+  Raspberry Pi 4 is probably not enough for them.
 
 ## Saves
 
