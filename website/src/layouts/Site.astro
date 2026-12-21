@@ -4,7 +4,6 @@
 import '@fontsource-variable/figtree';
 import '../styles/tokens.css';
 import '../styles/site.css';
-import { count } from '../count.mjs';
 import logo from '../assets/tms-logo-on-dark.svg';
 
 interface Props {
@@ -60,6 +59,5 @@ const github = 'https://github.com/Tumas2/tms';
         <a href={`${github}/blob/main/LICENSE`}>Licence</a>
       </div>
     </footer>
-    <script is:inline set:html={count} />
   </body>
 </html>

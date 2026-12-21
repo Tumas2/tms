@@ -13,7 +13,6 @@ The website at [tms.tums.se](https://tms.tums.se), built with [Astro](https://as
 - **Look:** `src/styles/tokens.css` holds the TMS colours (the same as the app); `site.css` styles the feature pages,
   `docs.css` the docs.
 - **Logo:** `src/assets/tms-logo-on-dark.svg` and `public/favicon.svg` are copies of the files in `brand/`.
-- **Page counter:** `public/count.php`; setting it up is in `stats/README.md`.
 
 ## Trying it
 
