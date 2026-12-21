@@ -3,9 +3,9 @@
 Each page tells `count.php` (in `public/`) that it was opened, and `count.php` adds 1 to today's totals. Only totals are
 kept: no cookies, no internet addresses, no ID, nothing about a visitor.
 
-- **Views** (`tms_views`): every time a page opens, reloads included.
-- **Visits** (`tms_totals`): only when someone arrives from outside the site. Clicking around, reloading and going back
-  don't count again; leaving and coming back later does. The system, the language and the website they came from
+- **Views** (`tms_views`): every time a page is opened. Reloading it or going back to it doesn't count.
+- **Visits** (`tms_totals`): only when someone arrives from outside the site. Clicking around doesn't count again;
+  leaving and coming back later does. The system, the language and the website they came from
   (`tms_sources`) are counted once per visit.
 - **Clicks** (`tms_totals`): the Android app, GitHub, and the buttons to the install guide.
 
