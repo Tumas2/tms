@@ -44,7 +44,18 @@ These services have their own privacy policies.
 
 ## This website
 
-This website has no cookies, no ads and no visitor statistics, and its fonts come from the site itself. It's hosted by
-one.com, which may keep ordinary server logs, as web hosts do.
+This website has no cookies and no ads, and its fonts come from the site itself.
+
+We count how often each page is opened, on our own server, without any outside service. What's kept is only a total for
+each day:
+
+- the page, and whether it was opened on a phone, on a computer or by a bot,
+- the name of the website people came from, like `github.com`, but not which page there.
+
+We don't store your internet address or anything else about you, so the numbers can't be traced back to a person or show
+that two visits were by the same one. The code is
+[open for anyone to read](https://github.com/Tumas2/tms/blob/main/website/public/count.php).
+
+The site is hosted by one.com, which may keep ordinary server logs, as web hosts do.
 
 Links to GitHub, including the app download, take you to GitHub, which has its own privacy policy.

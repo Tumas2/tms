@@ -1,3 +1,6 @@
 dist/
 node_modules/
 .astro/
+
+# The filled-in database login (stats/): never in the repository.
+tms-config.php
