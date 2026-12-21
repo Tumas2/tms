@@ -17,7 +17,7 @@ use crate::store::{Server, Store};
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
-  /// 720p: being made on the server (see `preparing`)
+  /// Another version: being made on the server (see `preparing`)
   Preparing,
   Queued,
   Downloading,
@@ -34,10 +34,10 @@ pub struct Download {
   pub added_at: u64,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub error: Option<String>,
-  /// "full", "720p" or "sdr"
+  /// "full", "720p", "sdr" or "720p-sdr"
   #[serde(default = "full_quality")]
   pub quality: String,
-  /// While the 720p version is being made: { status, progress } from the server
+  /// While the version is being made: { status, progress } from the server
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub preparing: Option<Value>,
   /// Kept lists ('playlist:<id>', kept.rs) it's on the device for
@@ -103,19 +103,48 @@ fn full_quality() -> String {
 pub const SMALL: &str = "720p";
 /// An HDR or 10-bit video's SDR copy, made on the server on request like 720p.
 pub const SDR: &str = "sdr";
+/// The two together: 720p in normal colours
+pub const SMALL_SDR: &str = "720p-sdr";
 
-/// How often a 720p version being made is checked on
+/// Whether it's a version that the server may have to make first
+fn is_made(quality: &str) -> bool {
+  quality == SMALL || quality == SDR || quality == SMALL_SDR
+}
+
+/// How often a version being made is checked on
 const PREPARING_CHECK: Duration = Duration::from_secs(30);
 
 /// Items whose 720p version should be deleted from the server, kept until that's done
 const SERVER_DELETES: &str = "server-deletes.json";
+
+/// Versions made for a download here that this device has now, or doesn't want any more: the server is told, and
+/// deletes its copy. Kept until that's done.
+const SERVER_RELEASES: &str = "server-releases.json";
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Release {
+  item_id: String,
+  quality: String,
+}
+
+/// This device's name for the server, made up once: a version two devices download is deleted when both have it.
+fn device(store: &Store) -> String {
+  if let Some(name) = store.read::<String>("device.json") {
+    return name;
+  }
+  let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+  let name = format!("{nanos:x}");
+  let _ = store.write("device.json", &name);
+  name
+}
 
 pub fn pack_url(server: &Server, item_id: &str, user_id: Option<&str>, quality: &str) -> String {
   let mut query = Vec::new();
   if let Some(user) = user_id {
     query.push(format!("user={user}"));
   }
-  if quality == SMALL || quality == SDR {
+  if is_made(quality) {
     query.push(format!("quality={quality}"));
   }
   let mut url = format!("{}/api/offline/pack/{}", server.url, item_id);
@@ -268,12 +297,12 @@ impl Downloads {
       .collect()
   }
 
-  /// Fetches the item's pack from the connected server and queues its files. For 720p, asks
+  /// Fetches the item's pack from the connected server and queues its files. For another version, asks
   /// the server to make it first; the item waits as 'preparing' until it's made.
   /// `list`: started for a kept list (kept.rs); without one it's downloaded on its own. `quiet`:
   /// started by the background sync.
   pub fn start(&self, item_id: &str, user_id: Option<String>, quality: &str, list: Option<&str>, quiet: bool) -> Result<(), String> {
-    if quality != "full" && quality != SMALL && quality != SDR {
+    if quality != "full" && !is_made(quality) {
       return Err(format!("Unknown quality {quality}"));
     }
     let (store, server) = {
@@ -296,15 +325,21 @@ impl Downloads {
       self.remove(item_id, false);
     }
 
-    if quality == SMALL || quality == SDR {
+    if is_made(quality) {
       if quality == SMALL {
         unmark_server_delete(&store, item_id);
       }
-      let ask = if quality == SMALL { "small" } else { "sdr" };
-      let (status, answer) = fetch::post_empty(&agent, &format!("{}/api/offline/{}/{}", server.url, ask, item_id))?;
+      unmark_release(&store, item_id, quality);
+      let ask = match quality {
+        SMALL => "small",
+        SDR => "sdr",
+        _ => "small-sdr",
+      };
+      let url = format!("{}/api/offline/{}/{}?device={}", server.url, ask, item_id, device(&store));
+      let (status, answer) = fetch::post_empty(&agent, &url)?;
       match status {
         200..=299 => {}
-        400 if quality == SDR => return Err("This has no SDR copy".into()),
+        400 if quality != SMALL => return Err("This has no SDR copy".into()),
         400 => return Err("This has no smaller version".into()),
         404 => return Err("Not found on the server".into()),
         s => return Err(answer["error"].as_str().map(String::from).unwrap_or(format!("The server answered {s}"))),
@@ -326,6 +361,10 @@ impl Downloads {
       (s, _) => return Err(format!("The server answered {s}")),
     }
     let status = if preparing.is_some() { Status::Preparing } else { Status::Queued };
+    // Made again: what's left of a download that failed is from the one before, and doesn't fit the new files
+    if preparing.is_some() && store.pack(item_id).is_some() && self.items().iter().any(|i| i.item_id == item_id && i.status != Status::Done) {
+      self.forget(item_id);
+    }
 
     let mut s = self.state.lock().unwrap();
     if quiet {
@@ -369,7 +408,7 @@ impl Downloads {
     Ok(())
   }
 
-  /// Asks the server about every 720p version or SDR copy being made. Made → its files are queued;
+  /// Asks the server about every version being made. Made → its files are queued;
   /// failed → the download fails with the server's reason.
   pub fn check_preparing(&self) {
     let (store, server, waiting) = {
@@ -433,9 +472,26 @@ impl Downloads {
   }
 
   pub fn remove(&self, item_id: &str, delete_from_server: bool) {
+    let item = self.items().into_iter().find(|i| i.item_id == item_id);
+    self.forget(item_id);
+    let (Some(store), server) = (self.store(), self.server()) else { return };
+    if delete_from_server {
+      mark_server_delete(&store, item_id);
+    }
+    // Stopped before it was all here: the server needn't make or keep it for this device
+    let release = item.filter(|i| is_made(&i.quality) && i.status != Status::Done);
+    if let Some(item) = &release {
+      mark_release(&store, item_id, &item.quality);
+    }
+    if let (true, Some(server)) = (delete_from_server || release.is_some(), server) {
+      std::thread::spawn(move || send_server_deletes(&fetch::agent(), &store, &server));
+    }
+  }
+
+  /// Takes the item off the device, without telling the server anything.
+  fn forget(&self, item_id: &str) {
     let mut s = self.state.lock().unwrap();
     let Some(store) = s.store.clone() else { return };
-    let server = s.server.clone();
     if s.active.as_ref().is_some_and(|(id, _, _)| id == item_id) {
       s.generation += 1;
     }
@@ -458,13 +514,6 @@ impl Downloads {
     store.remove_pack(item_id);
     drop(s);
     self.notify(true);
-
-    if delete_from_server {
-      mark_server_delete(&store, item_id);
-      if let Some(server) = server {
-        std::thread::spawn(move || send_server_deletes(&fetch::agent(), &store, &server));
-      }
-    }
   }
 
   /// Changes a download's kept lists (kept.rs); false if it isn't on the device.
@@ -499,7 +548,7 @@ impl Downloads {
         continue;
       }
       let complete = store.pack(&item.item_id).is_some_and(|p| all_files_present(&store, &p));
-      // A 720p version that failed on the server has no pack: it stays failed
+      // A version that failed on the server has no pack: it stays failed
       let has_pack = store.pack(&item.item_id).is_some();
       if (item.status == Status::Failed && has_pack) || (item.status == Status::Done && !complete) {
         item.status = Status::Queued;
@@ -540,7 +589,7 @@ impl Downloads {
 
   /// Keeps the app awake (Android foreground service) while connected and anything is
   /// downloading, queued, or being made on the server; with the screen off the app would
-  /// otherwise be frozen and never notice that a 720p version is ready. Not for what the background
+  /// otherwise be frozen and never notice that a version is ready. Not for what the background
   /// sync started: it should show no notifications, and its worker keeps the app awake.
   fn update_keep_alive(&self) {
     let Some(app) = self.app.lock().unwrap().clone() else { return };
@@ -554,7 +603,7 @@ impl Downloads {
       } else if let Some(item) = s.items.iter().find(|i| i.status == Status::Preparing) {
         let progress = item.preparing.as_ref().and_then(|p| p["progress"].as_f64());
         Some(match progress {
-          Some(p) => format!("Preparing 720p on the server · {}%", (p * 100.0).round() as u32),
+          Some(p) => format!("Preparing on the server · {}%", (p * 100.0).round() as u32),
           None => "Waiting to be prepared on the server".to_string(),
         })
       } else {
@@ -594,11 +643,25 @@ impl Downloads {
       s.active = None;
       drop(s);
       match result {
-        Ok(()) => self.set_status(&store, &item_id, Status::Done, None),
+        Ok(()) => {
+          self.set_status(&store, &item_id, Status::Done, None);
+          self.release_made(&store, &server, &item_id);
+        }
         Err(FetchError::Cancelled) => {}
         Err(e) => self.set_status(&store, &item_id, Status::Failed, Some(e.message())),
       }
     }
+  }
+
+  /// It's all here now: a version made for this download can go from the server.
+  fn release_made(&self, store: &Arc<Store>, server: &Server, item_id: &str) {
+    let Some(item) = self.items().into_iter().find(|i| i.item_id == item_id && i.status == Status::Done) else { return };
+    if store.pack(item_id).is_none_or(|p| p["temporary"].as_bool() != Some(true)) {
+      return;
+    }
+    mark_release(store, item_id, &item.quality);
+    let (store, server) = (store.clone(), server.clone());
+    std::thread::spawn(move || send_server_deletes(&fetch::agent(), &store, &server));
   }
 
   fn download_item(&self, store: &Store, server: &Server, item_id: &str, generation: u64) -> Result<(), FetchError> {
@@ -751,7 +814,7 @@ pub fn free_bytes_at(dir: &Path) -> u64 {
   fs4::available_space(dir).unwrap_or(0)
 }
 
-/// The 409 from pack?quality=720p (or sdr) means it won't come: failed, or gone from the server's queue.
+/// The 409 from pack?quality=… means it won't come: failed, or gone from the server's queue.
 fn preparing_failed(answer: &Value) -> Option<String> {
   match answer["status"].as_str() {
     Some("failed") | Some("none") => Some(
@@ -781,10 +844,33 @@ fn unmark_server_delete(store: &Store, item_id: &str) {
 }
 
 pub fn has_server_deletes(store: &Store) -> bool {
-  !store.read::<Vec<String>>(SERVER_DELETES).unwrap_or_default().is_empty()
+  !store.read::<Vec<String>>(SERVER_DELETES).unwrap_or_default().is_empty() || !releases(store).is_empty()
 }
 
-/// POST /api/offline/small/:id/delete for each remembered item; the ones that worked are forgotten.
+fn releases(store: &Store) -> Vec<Release> {
+  store.read(SERVER_RELEASES).unwrap_or_default()
+}
+
+fn mark_release(store: &Store, item_id: &str, quality: &str) {
+  let mut all = releases(store);
+  let release = Release { item_id: item_id.to_string(), quality: quality.to_string() };
+  if !all.contains(&release) {
+    all.push(release);
+    let _ = store.write(SERVER_RELEASES, &all);
+  }
+}
+
+fn unmark_release(store: &Store, item_id: &str, quality: &str) {
+  let mut all = releases(store);
+  let before = all.len();
+  all.retain(|r| r.item_id != item_id || r.quality != quality);
+  if all.len() != before {
+    let _ = store.write(SERVER_RELEASES, &all);
+  }
+}
+
+/// POST /api/offline/small/:id/delete for each remembered item, and /api/offline/downloaded/:id for each version the
+/// server can let go; the ones that worked are forgotten.
 pub fn send_server_deletes(agent: &ureq::Agent, store: &Store, server: &Server) {
   let ids: Vec<String> = store.read(SERVER_DELETES).unwrap_or_default();
   for id in ids {
@@ -793,6 +879,14 @@ pub fn send_server_deletes(agent: &ureq::Agent, store: &Store, server: &Server) 
       Ok((200..=299, _)) | Ok((404, _)) => unmark_server_delete(store, &id),
       Ok((status, _)) => log::warn!("deleting the 720p version of {id}: HTTP {status}"),
       Err(e) => log::warn!("deleting the 720p version of {id}: {e}"),
+    }
+  }
+  for release in releases(store) {
+    let url = format!("{}/api/offline/downloaded/{}?quality={}&device={}", server.url, release.item_id, release.quality, device(store));
+    match fetch::post_empty(agent, &url) {
+      Ok((200..=299, _)) | Ok((404, _)) => unmark_release(store, &release.item_id, &release.quality),
+      Ok((status, _)) => log::warn!("letting go of the {} version of {}: HTTP {status}", release.quality, release.item_id),
+      Err(e) => log::warn!("letting go of the {} version of {}: {e}", release.quality, release.item_id),
     }
   }
 }

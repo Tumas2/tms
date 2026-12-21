@@ -29,8 +29,10 @@ export interface OfflinePack {
   itemId: string
   // Who downloaded it. Their progress is in the pack, and they're the user away from home.
   userId: string | null
-  // Full quality, or the smaller 720p version (its files saved at the full version's paths).
-  quality?: 'full' | '720p' | 'sdr'
+  // Full quality, or another version (its files saved at the full version's paths).
+  quality?: 'full' | '720p' | 'sdr' | '720p-sdr'
+  // The version was made for this download: the app says when it has it, and the server deletes its copy.
+  temporary?: boolean
   createdAt: number
   // Table name → rows, as stored.
   rows: Record<string, Record<string, unknown>[]>

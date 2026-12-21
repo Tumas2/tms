@@ -20,6 +20,9 @@ export const routes = route({
     small: post('/api/offline/small/:itemId'),
     // Asks for the item's SDR copy (an HDR or 10-bit video, for weak devices).
     sdr: post('/api/offline/sdr/:itemId'),
+    smallSdr: post('/api/offline/small-sdr/:itemId'),
+    // The device has the version made for it, or stopped wanting it (?quality=, ?device=): the server deletes its copy.
+    downloaded: post('/api/offline/downloaded/:itemId'),
     // Deletes the item's 720p version from the server (the phone's "Also delete … from the server").
     deleteSmall: post('/api/offline/small/:itemId/delete'),
     progress: post('/api/offline/progress'),

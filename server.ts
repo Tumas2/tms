@@ -12,6 +12,7 @@ import { startPodcastWorker } from './app/media/podcasts.ts'
 import { startMusicWorker } from './app/media/music-scan.ts'
 import { startSongTrashWorker } from './app/media/music-trash.ts'
 import { startSameSongWorker } from './app/media/same-song.ts'
+import { startDownloadCopySweep } from './app/media/download-copies.ts'
 import { resumeExport, suspendExport } from './app/media/export.ts'
 import { startWorker, stopForRestore } from './app/media/queue.ts'
 import { startScanWorker } from './app/media/scan.ts'
@@ -32,6 +33,7 @@ await applyTimeZone(db)
 startWorker(db)
 // An export that was running when TMS stopped goes on.
 void resumeExport(db).catch((error) => console.error('Continuing the export failed:', error))
+startDownloadCopySweep(db)
 startPodcastWorker(db)
 startBackupWorker(db)
 startLookupWorker(db)

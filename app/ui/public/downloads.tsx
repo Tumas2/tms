@@ -21,9 +21,9 @@ function hereIcon(): IconName {
   return kind === 'computer' ? 'computer' : kind === 'box' ? 'box' : 'phone'
 }
 
-// 'preparing': the smaller 720p version is being made on the server first.
+// 'preparing': the version is being made on the server first.
 export type DownloadStatus = 'preparing' | 'queued' | 'downloading' | 'done' | 'failed'
-export type Quality = 'full' | '720p' | 'sdr'
+export type Quality = 'full' | '720p' | 'sdr' | '720p-sdr'
 
 export interface Download {
   itemId: string
@@ -80,21 +80,28 @@ function active(download: Download): boolean {
   return download.status === 'preparing' || download.status === 'queued' || download.status === 'downloading'
 }
 
-// How far along it is, for the bar: making the 720p version on the server, then downloading.
+// How far along it is, for the bar: making the version on the server, then downloading.
 function activePercent(download: Download): number {
   if (download.status === 'preparing') return Math.round((download.preparing?.progress ?? 0) * 100)
   return percent(download.bytesDone, download.bytesTotal)
 }
 
+const QUALITY_NAMES: Record<Quality, string> = { full: '', '720p': '720p', sdr: 'SDR', '720p-sdr': '720p SDR' }
+
 // " · 720p" or " · SDR" after a download's state; nothing for the full version.
 function qualityTag(quality: Quality | undefined): string {
-  return quality === '720p' ? ' · 720p' : quality === 'sdr' ? ' · SDR' : ''
+  return quality && quality !== 'full' ? ` · ${QUALITY_NAMES[quality]}` : ''
+}
+
+// Whether the server still has the 720p version it came from (one made for the download is deleted there by itself).
+function serverHasSmall(download: Download): boolean {
+  return download.quality === '720p' && !download.pack.temporary
 }
 
 function activeLabel(download: Download): string {
   if (download.status === 'preparing') {
     let progress = download.preparing?.progress
-    let what = download.quality === 'sdr' ? 'the SDR copy' : '720p'
+    let what = download.quality === 'sdr' ? 'the SDR copy' : QUALITY_NAMES[download.quality ?? '720p']
     return download.preparing?.status === 'processing' && progress != null ? `Preparing ${what} on the server · ${Math.round(progress * 100)}%` : 'Waiting to be prepared on the server'
   }
   if (download.status === 'queued') return 'Waiting to download'
@@ -107,6 +114,8 @@ interface VersionChoice {
   status: string
   size: number | null
   estimate: number
+  // Made for the download and deleted from the server after; missing from older servers.
+  temporary?: boolean
 }
 
 interface Sizes {
@@ -116,6 +125,8 @@ interface Sizes {
   small: VersionChoice | null
   // The SDR copy of an HDR or 10-bit video; missing from older servers.
   sdr?: VersionChoice | null
+  // 720p in normal colours; missing from older servers.
+  smallSdr?: VersionChoice | null
 }
 
 // Sizes for the Download choices, from the server (see /api/offline/sizes).
@@ -128,10 +139,10 @@ async function loadSizes(itemIds: string[]): Promise<Record<string, Sizes>> {
   }
 }
 
-// The 720p version, when it's clearly smaller (a 1080p file with a low bitrate may not be).
-function smallSize(sizes: Sizes): number | null {
-  if (!sizes.small) return null
-  let bytes = sizes.small.size ?? sizes.small.estimate
+// A 720p version's size, when it's clearly smaller (a 1080p file with a low bitrate may not be).
+function smallSize(sizes: Sizes, version: VersionChoice | null | undefined): number | null {
+  if (!version) return null
+  let bytes = version.size ?? version.estimate
   return bytes < sizes.full * 0.75 ? bytes : null
 }
 
@@ -142,6 +153,8 @@ interface Option {
   // it's picked for playing on weak devices, not for its size).
   bytes: number | null
   ready: boolean
+  // Some are made for this download only, and deleted from the server after.
+  temporary: boolean
   note: string
 }
 
@@ -163,38 +176,39 @@ async function loadChoice(itemIds: string[]): Promise<Choice | null> {
 // that are available; no recommended one). Null when there's only the full version.
 function choiceFor(itemIds: string[], all: Record<string, Sizes>, qualities: Quality[]): Choice | null {
   let has: Record<string, Quality[]> = {}
-  let totals = { full: 0, small: 0, sdr: 0 }
-  let ready = { small: true, sdr: true }
-  let offered = { small: false, sdr: false }
   let labels = new Set<string>()
+  let full = 0
+  let others: (Option & { offered: boolean })[] = [
+    { quality: '720p', title: '720p · smaller', note: '' },
+    { quality: 'sdr', title: '1080p SDR · normal colours', note: 'Plays smoothly on weak devices.' },
+    { quality: '720p-sdr', title: '720p SDR · smaller, normal colours', note: '' },
+  ].map((option) => ({ ...(option as Pick<Option, 'quality' | 'title' | 'note'>), bytes: 0, ready: true, temporary: false, offered: false }))
   for (let id of itemIds) {
     let sizes = all[id]
     has[id] = ['full']
     if (!sizes) continue
-    totals.full += sizes.full
+    full += sizes.full
     labels.add(sizes.fullLabel ?? '')
-    let small = qualities.includes('720p') ? smallSize(sizes) : null
-    if (small === null) totals.small += sizes.full
-    else {
-      offered.small = true
-      has[id].push('720p')
-      totals.small += small
-      if (sizes.small?.status !== 'done') ready.small = false
-    }
-    let sdr = qualities.includes('sdr') && sizes.sdr ? (sizes.sdr.size ?? sizes.sdr.estimate) : null
-    if (sdr === null) totals.sdr += sizes.full
-    else {
-      offered.sdr = true
-      has[id].push('sdr')
-      totals.sdr += sdr
-      if (sizes.sdr?.status !== 'done') ready.sdr = false
+    for (let option of others) {
+      let version = option.quality === '720p' ? sizes.small : option.quality === 'sdr' ? sizes.sdr : sizes.smallSdr
+      let bytes = option.quality === 'sdr' ? (version ? (version.size ?? version.estimate) : null) : smallSize(sizes, version)
+      if (!version || bytes === null || !qualities.includes(option.quality)) {
+        option.bytes! += sizes.full
+        continue
+      }
+      option.offered = true
+      has[id].push(option.quality)
+      option.bytes! += bytes
+      if (version.status !== 'done') option.ready = false
+      if (version.temporary) option.temporary = true
     }
   }
-  if (!offered.small && !offered.sdr) return null
+  if (!others.some((option) => option.offered)) return null
   let label = labels.size === 1 ? [...labels][0] : ''
-  let options: Option[] = [{ quality: 'full', title: label ? `${label} · full quality` : 'Full quality', bytes: totals.full, ready: true, note: '' }]
-  if (offered.small) options.push({ quality: '720p', title: '720p · smaller', bytes: totals.small, ready: ready.small, note: '' })
-  if (offered.sdr) options.push({ quality: 'sdr', title: '1080p SDR · normal colours', bytes: ready.sdr ? totals.sdr : null, ready: ready.sdr, note: 'Plays smoothly on weak devices.' })
+  let options: Option[] = [
+    { quality: 'full', title: label ? `${label} · full quality` : 'Full quality', bytes: full, ready: true, temporary: false, note: '' },
+    ...others.filter((option) => option.offered).map((option) => ({ ...option, bytes: option.quality === 'sdr' && !option.ready ? null : option.bytes })),
+  ]
   return { options, has }
 }
 
@@ -236,7 +250,7 @@ function QualitySheet(handle: Handle<{ choice: Choice | null; onPick: (quality: 
                 <span class="muted">
                   {option.ready
                     ? `${size(option.bytes ?? 0)}${option.quality === 'full' ? '' : ' · ready now'}`
-                    : `${option.bytes === null ? 'Made' : `About ${size(option.bytes)} · made`} on the server first, then it downloads by itself`}
+                    : `${option.bytes === null ? 'Made' : `About ${size(option.bytes)} · made`} on the server first, then it downloads by itself${option.temporary ? ' and is deleted from the server' : ''}`}
                   {option.note && ` · ${option.note}`}
                 </span>
               </span>
@@ -473,8 +487,8 @@ export const PhoneDownload = clientEntry(
           {confirming && (
             <Confirm
               title={`Delete from this ${here()}?`}
-              text={download.quality === '720p' ? `Frees ${size(download.bytesTotal)}.` : `Frees ${size(download.bytesTotal)}. It stays on your server.`}
-              server={download.quality === '720p' ? 'Also delete the 720p version from the server' : undefined}
+              text={serverHasSmall(download) ? `Frees ${size(download.bytesTotal)}.` : `Frees ${size(download.bytesTotal)}. It stays on your server.`}
+              server={serverHasSmall(download) ? 'Also delete the 720p version from the server' : undefined}
               action="Delete"
               onCancel={() => {
                 confirming = false
@@ -502,7 +516,7 @@ function onPhone(itemId: string | undefined, collectionId: string | undefined): 
   let download = itemId ? downloads.find((d) => d.itemId === itemId) : undefined
   if (download && download.status !== 'failed') {
     if (download.status === 'done') return { label: `On ${here()}${qualityTag(download.quality)}`, short: '' }
-    let label = download.status === 'preparing' ? 'Preparing 720p' : download.status === 'queued' ? 'Waiting to download' : `Downloading ${activePercent(download)}%`
+    let label = download.status === 'preparing' ? `Preparing ${QUALITY_NAMES[download.quality ?? '720p']}` : download.status === 'queued' ? 'Waiting to download' : `Downloading ${activePercent(download)}%`
     return { label, short: download.status === 'downloading' ? `${activePercent(download)}%` : '…' }
   }
   if (!collectionId) return null
@@ -614,7 +628,7 @@ export const PhoneDownloadAll = clientEntry(
         if (missing.length > 0) queueMicrotask(() => startMissing('full', null))
       }
       let bytes = done.reduce((sum, d) => sum + d.bytesTotal, 0)
-      let small = done.some((d) => d.quality === '720p')
+      let small = done.some(serverHasSmall)
 
       let deleteButton = done.length > 0 && (
         <button
@@ -642,7 +656,7 @@ export const PhoneDownloadAll = clientEntry(
             confirming = false
             void act(async (api) => {
               if (keepList) await api.unkeep?.(keepList)
-              for (let d of done) await api.remove(d.itemId, alsoServer && d.quality === '720p' ? { deleteFromServer: true } : undefined)
+              for (let d of done) await api.remove(d.itemId, alsoServer && serverHasSmall(d) ? { deleteFromServer: true } : undefined)
             })
           }}
         />
@@ -660,7 +674,7 @@ export const PhoneDownloadAll = clientEntry(
               )
         let label =
           preparing.length === running.length
-            ? `Preparing 720p on the server · ${done.length} of ${done.length + running.length} on this ${here()}`
+            ? `Preparing on the server · ${done.length} of ${done.length + running.length} on this ${here()}`
             : `Downloading ${done.length + 1} of ${done.length + running.length} · ${share}%`
         return (
           <span class="download-state">
@@ -1030,7 +1044,7 @@ function Thumb(handle: Handle<{ title: string; src: string | null }>) {
 function ConfirmDelete(handle: Handle<{ title: string; text: string; items: Download[]; onCancel: () => void; onDone: () => void }>) {
   return () => {
     let { title, text, items, onCancel, onDone } = handle.props
-    let small = items.filter((d) => d.quality === '720p')
+    let small = items.filter(serverHasSmall)
     let one = items.length === 1
     return (
       <Confirm
@@ -1042,7 +1056,7 @@ function ConfirmDelete(handle: Handle<{ title: string; text: string; items: Down
         onConfirm={(alsoServer) => {
           onDone()
           void act(async (api) => {
-            for (let d of items) await api.remove(d.itemId, alsoServer && d.quality === '720p' ? { deleteFromServer: true } : undefined)
+            for (let d of items) await api.remove(d.itemId, alsoServer && serverHasSmall(d) ? { deleteFromServer: true } : undefined)
           })
         }}
       />
@@ -1227,7 +1241,7 @@ export const DownloadsPage = clientEntry(import.meta.url, function DownloadsPage
                               <a href={`/items/${download.itemId}`}>{itemLabel(download)}</a>
                               <span class="muted">
                                 {finished(download) ? 'Watched · ' : ''}
-                                {download.quality === '720p' ? '720p · ' : download.quality === 'sdr' ? 'SDR · ' : ''}
+                                {download.quality && download.quality !== 'full' ? `${QUALITY_NAMES[download.quality]} · ` : ''}
                                 {size(download.bytesTotal)}
                               </span>
                               <button

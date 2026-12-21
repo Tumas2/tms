@@ -268,8 +268,8 @@ async fn downloads_start(
   .map_err(|e| e.to_string())?
 }
 
-/// Stops a download and deletes what was downloaded. While a 720p version is being made it's
-/// just forgotten here; the server keeps making it.
+/// Stops a download and deletes what was downloaded. A version being made
+/// for it on the server is let go there too.
 #[tauri::command]
 async fn downloads_stop(webview: Webview, state: State<'_, AppState>, item_id: String) -> Result<(), String> {
   require_trusted(&state, &webview)?;
@@ -461,7 +461,7 @@ fn app_script(version: &str) -> String {
     setTimeout(() => note.remove(), 10000);
   }});
   app.downloads = {{
-    qualities: ['full', '720p', 'sdr'],
+    qualities: ['full', '720p', 'sdr', '720p-sdr'],
     list: () => invoke('downloads_list'),
     start: ({{ itemId, userId, quality, list }}) =>
       invoke('downloads_start', {{ itemId, userId: userId ?? null, quality: quality ?? 'full', list: list ?? null }}),

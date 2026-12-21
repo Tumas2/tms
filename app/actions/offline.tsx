@@ -11,9 +11,8 @@ import { isDirectPlayable } from '../data/audio.ts'
 import { loadPackRows } from '../data/offline-pack.ts'
 import type { OfflinePack, ProgressRow } from '../data/offline-pack.ts'
 import { fileTracks } from '../data/relations.ts'
-import { getCurrentJob } from '../data/current-job.ts'
 import { serverBridge } from '../data/server-info.ts'
-import { collections, itemInCollection, libraries, mediaFiles, mediaItems, playlistSongs, playlists, podcastInfo, podcasts, progress, sdrVersions, smallVersions, songs, users } from '../data/tables.ts'
+import { collections, itemInCollection, libraries, mediaFiles, mediaItems, playlistSongs, playlists, podcastInfo, podcasts, progress, smallVersions, songs, users } from '../data/tables.ts'
 import { canSee } from '../data/playlists.ts'
 import { applyChange, isChangeRow } from '../data/playlist-changes.ts'
 import type { ChangeRow } from '../data/playlist-changes.ts'
@@ -24,8 +23,10 @@ import type { Image } from '../data/tables.ts'
 import { loadUpNext, removeFromUpNext } from '../data/up-next.ts'
 import { imagePath, imageSizes } from '../media/images.ts'
 import { podcastsDir } from '../media/podcasts.ts'
-import { canMakeSdr, canMakeSmall, isHdr, SDR_FOLDER, SMALL_AUDIO_BPS, SMALL_FOLDER, SMALL_VIDEO_BPS } from '../media/process.ts'
-import { deleteSmallVersions, enqueueSdr, enqueueSmall } from '../media/queue.ts'
+import { canMakeSdr, canMakeSmall, isHdr, SMALL_AUDIO_BPS, SMALL_VIDEO_BPS } from '../media/process.ts'
+import { askForCopy, downloadCopy, releaseCopy } from '../media/download-copies.ts'
+import type { DownloadVersion } from '../media/download-copies.ts'
+import { deleteSmallVersions } from '../media/queue.ts'
 import { heightLabel } from '../ui/format.ts'
 import { preparedHeight } from '../data/video-size.ts'
 import { scaleAbove1080p } from '../data/settings.ts'
@@ -78,32 +79,38 @@ interface VersionChoice {
   status: string
   size: number | null
   estimate: number
+  // Made for the download and deleted from the server after.
+  temporary: boolean
 }
 
 // What there is to download for a video item: its prepared file, and the versions that are made or can be made: the
-// 720p version, and the SDR copy of an HDR or 10-bit video.
+// 720p version, and the SDR copy of an HDR or 10-bit video, in 1080p at most or in 720p.
 async function videoChoices(db: Database, itemId: string) {
   let files = await db.findMany(mediaFiles, { where: { item_id: itemId }, with: { tracks: fileTracks } })
   if (files.length === 0 || files.every((file) => isDirectPlayable(file.tracks))) return null
   let file = files.find((f) => f.process_status === 'done' && f.output_dir)
   if (!file?.output_dir) return null
+  let prepared = file
+  let audio = file.tracks.filter((track) => track.kind === 'audio' && track.selected).length
+  let choice = async (version: DownloadVersion, estimate: number): Promise<VersionChoice> => {
+    let { status, size, temporary } = await downloadCopy(db, prepared, version)
+    return { status, size, estimate, temporary }
+  }
   let small: VersionChoice | null = null
+  let smallEstimate = Math.round((Number(file.duration ?? 0) * (SMALL_VIDEO_BPS + SMALL_AUDIO_BPS * audio)) / 8)
   // A 720p-only library: the prepared version is 720p already.
   let library = await db.find(libraries, file.library_id)
   if (library?.versions !== '720p' && canMakeSmall(file.tracks)) {
-    let row = await db.find(smallVersions, file.id)
-    let audio = file.tracks.filter((track) => track.kind === 'audio' && track.selected).length
-    let estimate = Math.round((Number(file.duration ?? 0) * (SMALL_VIDEO_BPS + SMALL_AUDIO_BPS * audio)) / 8)
-    small = { status: row?.status ?? 'none', size: row?.size ?? null, estimate }
+    small = await choice('720p', smallEstimate)
   }
   // The SDR copy: not in a library that keeps them SDR only (the full version is SDR already).
   let sdr: VersionChoice | null = null
+  let smallSdr: VersionChoice | null = null
   if (library?.colours !== 'sdr' && canMakeSdr(file.tracks)) {
-    let row = await db.find(sdrVersions, file.id)
-    let audio = file.tracks.filter((track) => track.kind === 'audio' && track.selected).length
     // At most the full version's size: an 8-bit copy at about 4 Mbit/s isn't bigger (a 4K HDR film: 1.6 GB of 8 GB).
     let estimate = Math.min(Math.round((Number(file.duration ?? 0) * (SDR_VIDEO_BPS + SDR_AUDIO_BPS * audio)) / 8), folderSize(file.output_dir))
-    sdr = { status: row?.status ?? 'none', size: row?.size ?? null, estimate }
+    sdr = await choice('sdr', estimate)
+    if (small) smallSdr = await choice('720p-sdr', smallEstimate)
   }
   // The full version's name in the choices: "1080p HDR", "4K", "720p".
   let video = file.tracks.find((track) => track.kind === 'video' && track.selected)
@@ -111,7 +118,22 @@ async function videoChoices(db: Database, itemId: string) {
   // Prepared before the height was kept: the video's own (or 1080p when "Scale 4K down" made it smaller).
   let height = file.output_height ?? (video ? preparedHeight(video, await scaleAbove1080p(db)) : null)
   let fullLabel = `${heightLabel(height)}${hdr ? ' HDR' : ''}`
-  return { file, full: folderSize(file.output_dir), fullLabel, small, sdr }
+  return { file, full: folderSize(file.output_dir), fullLabel, small, sdr, smallSdr }
+}
+
+const DOWNLOAD_VERSIONS = ['720p', 'sdr', '720p-sdr'] as const
+
+function askedVersion(url: URL): DownloadVersion | null {
+  return DOWNLOAD_VERSIONS.find((version) => version === url.searchParams.get('quality')) ?? null
+}
+
+// Asks for a version of an item (made by the queue) → { status, progress }. ?device= is the device it's for.
+async function ask(context: { db: Database; url: URL; params: { itemId: string } }, version: DownloadVersion, none: string) {
+  let choices = await videoChoices(context.db, context.params.itemId)
+  let offered = version === '720p' ? choices?.small : version === 'sdr' ? choices?.sdr : choices?.smallSdr
+  if (!choices || !offered) return new Response(none, { status: 400, headers: CORS })
+  let copy = await askForCopy(context.db, choices.file, version, context.url.searchParams.get('device') ?? '')
+  return Response.json({ status: copy.status, progress: copy.progress }, { headers: CORS })
 }
 
 function sizeOf(file: string): number | null {
@@ -133,8 +155,9 @@ export default createController(routes.offlineApi, {
 
     async pack(context) {
       let userId = context.url.searchParams.get('user') ?? context.user?.id ?? null
-      let asked = context.url.searchParams.get('quality')
-      let quality: 'full' | '720p' | 'sdr' = asked === '720p' || asked === 'sdr' ? asked : 'full'
+      let version = askedVersion(context.url)
+      let quality = version ?? ('full' as const)
+      let temporary = false
       if (userId && !(await context.db.find(users, userId))) return new Response('No such user', { status: 400, headers: CORS })
       // A song: its row, the playlists it's in that the user sees, its sound and cover.
       let song = await context.db.find(songs, context.params.itemId)
@@ -179,18 +202,16 @@ export default createController(routes.offlineApi, {
         if (file?.output_dir) {
           let dir = file.output_dir
           let stream = (name: string) => routes.watch.stream.href({ fileId: file.id, path: name })
-          if (quality === '720p' || quality === 'sdr') {
-            // The 720p version or the SDR copy, kept on the device at the full version's paths (the pages don't
-            // change), with the full version's subtitles.
-            let made = await context.db.find(quality === '720p' ? smallVersions : sdrVersions, file.id)
-            if (made?.status !== 'done') {
-              let job = getCurrentJob()
-              let progress = job?.kind === quality && job.fileId === file.id ? job.progress : null
-              return Response.json({ preparing: true, status: made?.status ?? 'none', progress, error: made?.error ?? null }, { status: 409, headers: CORS })
+          if (version) {
+            // Another version, kept on the device at the full version's paths (the pages don't change), with the full
+            // version's subtitles.
+            let copy = await downloadCopy(context.db, file, version)
+            if (copy.status !== 'done') {
+              return Response.json({ preparing: true, status: copy.status, progress: copy.progress, error: copy.error }, { status: 409, headers: CORS })
             }
-            let folder = quality === '720p' ? SMALL_FOLDER : SDR_FOLDER
-            let versionDir = path.join(dir, folder)
-            for (let name of filesIn(versionDir)) add(stream(name), sizeOf(path.join(versionDir, name)), stream(`${folder}/${name}`))
+            temporary = copy.temporary
+            let folder = path.relative(dir, copy.dir)
+            for (let name of filesIn(copy.dir)) add(stream(name), sizeOf(path.join(copy.dir, name)), stream(`${folder}/${name}`))
             for (let name of filesIn(dir).filter((n) => n.endsWith('.vtt') || n.endsWith('.ass'))) add(stream(name), sizeOf(path.join(dir, name)))
           } else {
             for (let name of filesIn(dir)) add(stream(name), sizeOf(path.join(dir, name)))
@@ -206,20 +227,20 @@ export default createController(routes.offlineApi, {
       }
       for (let remote of found.remote) add(remote.path, null, remote.from)
 
-      let pack: OfflinePack = { version: 1, itemId: context.params.itemId, userId, quality, createdAt: Date.now(), rows: found.rows, files }
+      let pack: OfflinePack = { version: 1, itemId: context.params.itemId, userId, quality, ...(temporary ? { temporary } : {}), createdAt: Date.now(), rows: found.rows, files }
       return Response.json(pack, { headers: CORS })
     },
 
-    // GET ?items=a,b,c → { [itemId]: { full, fullLabel, small, sdr } } for the Download choices: the full version's
+    // GET ?items=a,b,c → { [itemId]: { full, fullLabel, small, sdr, smallSdr } } for the Download choices: the full version's
     // size and name ("1080p HDR"), the 720p version (null when the video is 720p or smaller already) and the SDR copy
     // (null when the video isn't HDR or 10-bit), each with its status ('none', 'queued', 'processing', 'done',
-    // 'failed'), its size once made, and an estimate.
+    // 'failed'), its size once made, an estimate, and whether the server deletes it after. smallSdr: the two together.
     async sizes(context) {
       let ids = (context.url.searchParams.get('items') ?? '').split(',').filter(Boolean).slice(0, 200)
-      let result: Record<string, { full: number; fullLabel: string; small: VersionChoice | null; sdr: VersionChoice | null }> = {}
+      let result: Record<string, { full: number; fullLabel: string; small: VersionChoice | null; sdr: VersionChoice | null; smallSdr: VersionChoice | null }> = {}
       for (let id of ids) {
         let choices = await videoChoices(context.db, id)
-        if (choices) result[id] = { full: choices.full, fullLabel: choices.fullLabel, small: choices.small, sdr: choices.sdr }
+        if (choices) result[id] = { full: choices.full, fullLabel: choices.fullLabel, small: choices.small, sdr: choices.sdr, smallSdr: choices.smallSdr }
       }
       return Response.json(result, { headers: CORS })
     },
@@ -267,26 +288,18 @@ export default createController(routes.offlineApi, {
       return answer(resolved.label, resolved.songs.map((song) => song.id))
     },
 
-    // Asks for the item's 720p version (made by the queue) → { status, progress }.
-    async small(context) {
-      let choices = await videoChoices(context.db, context.params.itemId)
-      if (!choices?.small) return new Response('No smaller version for this item', { status: 400, headers: CORS })
-      await enqueueSmall(context.db, choices.file.id)
-      let row = await context.db.find(smallVersions, choices.file.id)
-      let job = getCurrentJob()
-      let progress = job?.kind === '720p' && job.fileId === choices.file.id ? job.progress : null
-      return Response.json({ status: row?.status ?? 'queued', progress }, { headers: CORS })
-    },
+    small: (context) => ask(context, '720p', 'No smaller version for this item'),
+    sdr: (context) => ask(context, 'sdr', 'No SDR copy for this item'),
+    smallSdr: (context) => ask(context, '720p-sdr', 'No smaller SDR copy for this item'),
 
-    // Asks for the item's SDR copy (made by the queue) → { status, progress }.
-    async sdr(context) {
-      let choices = await videoChoices(context.db, context.params.itemId)
-      if (!choices?.sdr) return new Response('No SDR copy for this item', { status: 400, headers: CORS })
-      await enqueueSdr(context.db, choices.file.id)
-      let row = await context.db.find(sdrVersions, choices.file.id)
-      let job = getCurrentJob()
-      let progress = job?.kind === 'sdr' && job.fileId === choices.file.id ? job.progress : null
-      return Response.json({ status: row?.status ?? 'queued', progress }, { headers: CORS })
+    // → { deleted }: whether a copy made for the download went.
+    async downloaded(context) {
+      let version = askedVersion(context.url)
+      let deleted = false
+      for (let file of await context.db.findMany(mediaFiles, { where: { item_id: context.params.itemId } })) {
+        if (version && (await releaseCopy(context.db, file.id, version, context.url.searchParams.get('device') ?? ''))) deleted = true
+      }
+      return Response.json({ deleted }, { headers: CORS })
     },
 
     // Deletes the item's 720p version from the server, once made → { deleted } (how many). The app
