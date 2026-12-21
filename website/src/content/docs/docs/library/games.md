@@ -30,7 +30,7 @@ Details and covers come from IGDB. See [Online info and keys](/docs/library/onli
 - In the browser, games run in [EmulatorJS](https://emulatorjs.org).
 - The apps use real emulators: libretro cores, through LibretroDroid on Android and RetroArch on computers and the
   TMS box. Switch games play in Eden, on the box only.
-- TMS hands the same emulators to every app, so a device needs no internet for them.
+- The apps get their emulators from your TMS server, so every device uses the same ones.
 
 ## What to expect
 
@@ -41,8 +41,18 @@ browser too.
   anything, browsers included. Nintendo 64 usually does too.
 - **Nintendo DS and PlayStation** need a bit more. If a game stutters in the browser, try the app: its emulators
   usually run faster.
-- **PlayStation 2 and Switch** need a strong device: a recent phone, a good computer, or a TMS box built on a PC. A
-  Raspberry Pi 4 is probably not enough for them.
+- **PlayStation 2** needs a strong device: a recent phone, a good computer, or a TMS box built on a PC. A Raspberry Pi 4
+  is probably not enough.
+- **Switch** needs a TMS box built on a strong PC. It doesn't play on a Raspberry Pi.
+
+## Emulators for the apps
+
+Games in the browser work right away. For the apps, put the emulators on your server once:
+
+1. Download the files from the [emulators-2 release](https://github.com/Tumas2/tms/releases/tag/emulators-2) on GitHub.
+2. Put them in `data/emulators/emulators-2/` in your TMS folder, as they are, without unpacking them.
+
+Each app then gets the ones it needs from TMS.
 
 ## Saves
 

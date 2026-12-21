@@ -21,7 +21,8 @@ For the announcement to reach your devices, TMS runs on the host's network (`net
 
 ## Away from home
 
-TMS is only reachable from your home network, never from the internet. Away from home, the apps use what you've
+TMS is made for your home network only. It has no passwords, so don't open its port to the internet in your router. Away
+from home, the apps use what you've
 downloaded. See [the Android app](/docs/apps/android/).
 
 ## Versions

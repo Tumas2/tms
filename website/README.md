@@ -9,6 +9,7 @@ The website at [tms.tums.se](https://tms.tums.se), built with [Astro](https://as
   top of a file sets its place. A new file shows up by itself.
 - **Feature pages:** `src/pages/index.astro` (home) and `src/pages/devices.astro`. The tiles' words are in the lists
   at the top of each file.
+- **Text pages:** `src/pages/faq.md`, `privacy.md` and `credits.md`, in Markdown.
 - **Look:** `src/styles/tokens.css` holds the TMS colours (the same as the app); `site.css` styles the feature pages,
   `docs.css` the docs.
 - **Logo:** `src/assets/tms-logo-on-dark.svg` and `public/favicon.svg` are copies of the files in `brand/`.
