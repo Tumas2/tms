@@ -17,8 +17,8 @@ unless someone is watching or listening. Then it waits until nothing has played 
 In the TMS folder:
 
 ```sh
-docker compose pull
-docker compose up -d
+podman compose pull
+podman compose up -d
 ```
 
-With Podman, use `podman compose` instead.
+With Docker, use `docker compose` instead.

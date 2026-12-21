@@ -20,18 +20,22 @@ On a Raspberry Pi:
   videos writes a lot.
 - Use a proper power supply (5 V / 3 A for a Pi 4), not a TV's USB port.
 
-## Docker or Podman
+## Podman
 
-TMS runs in a container. You need [Docker with Compose](https://docs.docker.com/engine/install/), or Podman.
-
-On Raspberry Pi OS, or another Debian or Ubuntu computer, Docker's own script installs both:
+TMS runs in a container. We recommend [Podman](https://podman.io), which uses a lot less of the computer than Docker.
+You also need `podman-compose`. On Raspberry Pi OS, Debian or Ubuntu:
 
 ```sh
-curl -fsSL https://get.docker.com | sudo sh
-sudo usermod -aG docker $USER
+sudo apt install podman podman-compose
 ```
 
-Then log out and in again.
+On Fedora:
+
+```sh
+sudo dnf install podman podman-compose
+```
+
+Docker works too: see [Install with Docker](/docs/getting-started/docker/).
 
 ## Your media, and room for it
 
