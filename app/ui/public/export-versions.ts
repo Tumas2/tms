@@ -117,8 +117,10 @@ export function mainVersion(keys: VersionKey[]): VersionKey | null {
   return VERSION_ORDER.find((key) => keys.includes(key)) ?? null
 }
 
-// About how big a version will be: usual bitrates for its picture and sound, never more than the full version.
+// About how big a version will be: usual bitrates for its picture and sound, never more than the full version (and that
+// when the film's length isn't known).
 function guessBytes(b: FileBytes, key: VersionKey): number {
+  if (!b.seconds) return b.full
   let small = key === '720p' || key === '720p-sdr'
   let bits = (small ? 3e6 : key === '1080p' ? 6e6 : 4e6) + b.audioTracks * (small ? 128e3 : 384e3)
   let bytes = (b.seconds * bits) / 8
