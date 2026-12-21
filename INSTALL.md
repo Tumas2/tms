@@ -5,7 +5,8 @@ your home network.
 
 ## What you need
 
-- A Linux computer that stays on: a mini PC, a NAS, or a Raspberry Pi 4 or 5 (64-bit). On a Raspberry Pi, use a good
+- A Linux computer that stays on: a mini PC, a NAS, or a Raspberry Pi 4 (64-bit; tried and tested. A Raspberry Pi 5
+  should work too, but hasn't been tested yet). On a Raspberry Pi, use a good
   memory card (A1/A2, from a known brand), or better, a USB SSD for TMS's `data` folder: preparing videos writes a lot.
   Use a proper power supply (5 V / 3 A for a Pi 4), not a TV's USB port.
 - Docker with Compose (https://docs.docker.com/engine/install/), or Podman. On Raspberry Pi OS or another Debian or
