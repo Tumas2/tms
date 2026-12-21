@@ -1,0 +1,35 @@
+---
+// The docs' header: links back to the feature pages, then Starlight's own GitHub link.
+import Default from '@astrojs/starlight/components/SocialIcons.astro';
+---
+<nav class="site-links" aria-label="Site">
+  <a href="/">Features</a>
+  <a href="/devices/">Devices</a>
+  <a href="/docs/" aria-current="page">Docs</a>
+</nav>
+<Default />
+
+<style>
+  .site-links {
+    display: flex;
+    gap: 24px;
+    margin-right: 8px;
+  }
+  .site-links a {
+    color: var(--text-2);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .site-links a[aria-current='page'] {
+    color: var(--text);
+    font-weight: 700;
+  }
+  .site-links a:hover {
+    color: var(--accent-hover);
+  }
+  @media (max-width: 50rem) {
+    .site-links {
+      display: none;
+    }
+  }
+</style>

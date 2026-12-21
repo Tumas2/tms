@@ -1,0 +1,212 @@
+---
+import Site from '../layouts/Site.astro';
+import Icon from '../components/Icon.astro';
+
+const apk = 'https://github.com/Tumas2/tms/releases/download/app-latest/tms.apk';
+
+const media = [
+  { icon: 'movies', title: 'Movies', text: 'Posters, cast and genres found for you. Film series like James Bond grouped together.' },
+  { icon: 'shows', title: 'Shows', text: 'Seasons and episodes, marked as watched as you go. New episodes land in the right show.' },
+  { icon: 'anime', title: 'Anime', text: 'Its own section, with details from AniList. Styled subtitles kept as they were made.' },
+  { icon: 'music', title: 'Music', text: 'Albums, artists and shared playlists. Pick up the queue on another device.' },
+  { icon: 'audiobooks', title: 'Audiobooks', text: 'Chapters, speeds from 0.8× to 2× and a sleep timer.' },
+  { icon: 'podcasts', title: 'Podcasts', text: 'Search, paste a feed or import from Pocket Casts. New episodes download by themselves.' },
+  { icon: 'youtube', title: 'YouTube', text: 'Videos you saved, sorted by channel, with your own playlists.' },
+  { icon: 'games', title: 'Games', text: 'Retro consoles in the browser, the apps and on the TV. Saves follow you between devices.' },
+] as const;
+
+const screens = [
+  { icon: 'browser', title: 'Any web browser', text: 'Phones and iPhones too. Nothing to install.' },
+  { icon: 'phone', title: 'Android app', text: 'Download for offline use when you travel.' },
+  { icon: 'computer', title: 'Windows and Linux app', text: 'Downloads and games on your computer.' },
+  { icon: 'tv', title: 'TV view', text: 'Big-screen layout for a smart TV, with a remote or a controller.' },
+  { icon: 'box', title: 'TMS box', text: 'Turn a Raspberry Pi 4 into a TV box that works with your TV remote.' },
+] as const;
+
+const chores = [
+  { title: 'Plays everywhere', text: 'Files from DVD rips to 4K HDR are prepared once, in the background, so they play smoothly on every device.' },
+  { title: 'Updates at night', text: 'New versions install at a time you pick, and only when nothing is playing.' },
+  { title: 'Nightly backups', text: 'Your watch history, playlists and pictures are backed up every night, and easy to restore.' },
+  { title: 'Warns you early', text: 'A drive filling up, a missing disk or a failed backup shows up in your notifications.' },
+  { title: 'Profiles, no passwords', text: 'Everyone picks their own profile, with their own progress and playlists.' },
+  { title: 'Export and import', text: 'Copy your library to a USB drive and fill another TMS with it. The TV asks if you want to import as soon as you plug it in.' },
+  { title: 'Undo a delete', text: 'Deleted files go to the trash for 7 days, so a mistake is easy to undo. Deleting is off until you turn it on.' },
+  { title: 'Stays at home', text: 'TMS only works on your home network. Nothing is reachable from the internet.' },
+];
+---
+<Site
+  title="TMS: a media server for your home"
+  description="Movies, shows, anime, music, audiobooks, podcasts, YouTube videos and games, in one place, for everyone in your home. Free and open source."
+>
+  <section class="wrap hero">
+    <p class="badge">Free and open source</p>
+    <h1>A media server for your home.</h1>
+    <p class="hero-lead">Movies, shows, anime, music, audiobooks, podcasts, YouTube videos and games, in one place, for everyone in your home.</p>
+    <div class="buttons">
+      <a href="/docs/getting-started/install/" class="btn primary">Get started</a>
+      <a href={apk} class="btn quiet">Get the Android app</a>
+    </div>
+    <p class="note">Runs on a mini PC, a NAS or a Raspberry Pi 4 · Docker or Podman · AGPL-3.0</p>
+  </section>
+
+  <section class="wrap section">
+    <div class="shot">Screenshot coming: the TMS home screen</div>
+  </section>
+
+  <section class="wrap section" aria-labelledby="how">
+    <div class="section-head">
+      <h2 id="how">How it works</h2>
+      <p class="lead">Install TMS once on a computer at home. Then watch from any screen in the house.</p>
+    </div>
+    <div class="steps">
+      <div class="tile"><Icon name="folder" /><h3>1. Your media</h3><p>The films, music and other files you already have, in folders on a drive.</p></div>
+      <span class="step-arrow"><Icon name="arrow" /></span>
+      <div class="tile raised"><Icon name="server" /><h3>2. The TMS server</h3><p>A computer that stays on: a mini PC, a NAS or a Raspberry Pi. It sorts your files and gets them ready to play.</p></div>
+      <span class="step-arrow"><Icon name="arrow" /></span>
+      <div class="tile"><Icon name="tv" /><h3>3. Your screens</h3><p>Phones, computers and TVs on your home Wi-Fi. The apps find the server by themselves.</p></div>
+    </div>
+    <a href="/devices/" class="more">See the ways to set it up →</a>
+  </section>
+
+  <section class="wrap section" id="features">
+    <div class="section-head">
+      <h2>Everything in one place</h2>
+      <p class="lead">Point TMS at your folders. It finds your files, fills in posters and details, and gets them ready to play on any device.</p>
+    </div>
+    <div class="tiles">
+      {media.map((m) => (
+        <div class="tile"><Icon name={m.icon} /><h3>{m.title}</h3><p>{m.text}</p></div>
+      ))}
+    </div>
+  </section>
+
+  <section class="wrap section split">
+    <div class="section-head">
+      <h2>Watch anywhere at home</h2>
+      <p class="lead">Start a film on the TV and finish it on your phone. TMS remembers where you stopped, on every device.</p>
+      <ul class="points">
+        {screens.map((s) => (
+          <li><Icon name={s.icon} /><span><b>{s.title}</b><br /><span class="muted">{s.text}</span></span></li>
+        ))}
+      </ul>
+    </div>
+    <div class="shot square">Screenshot coming: phone and TV side by side</div>
+  </section>
+
+  <section class="wrap section split">
+    <div class="shot square">Screenshot coming: downloads on the phone</div>
+    <div class="section-head">
+      <p class="eyebrow">Offline</p>
+      <h2>Take it with you</h2>
+      <p class="lead">Going away? Download a season, an album or an audiobook before you leave. It all plays on the train, the plane or the cabin with no signal.</p>
+      <ul class="points">
+        <li><Icon name="download" /><span><b>Download anything:</b> <span class="muted">films, shows, music, podcasts, audiobooks and games.</span></span></li>
+        <li><Icon name="phone" /><span><b>Fits on your phone:</b> <span class="muted">smaller travel copies, about 1.2 GB for a 50-minute episode.</span></span></li>
+        <li><Icon name="sync" /><span><b>Stays up to date:</b> <span class="muted">keep a playlist or a podcast, and new episodes arrive by themselves on home Wi-Fi.</span></span></li>
+      </ul>
+      <p class="note">In the Android app and the Windows and Linux app.</p>
+    </div>
+  </section>
+
+  <section class="wrap section">
+    <div class="section-head">
+      <h2>Looks after itself</h2>
+      <p class="lead">Set it up once. TMS does the dull work at night, when nobody is watching.</p>
+    </div>
+    <div class="tiles">
+      {chores.map((c) => (
+        <div class="tile"><h3>{c.title}</h3><p>{c.text}</p></div>
+      ))}
+    </div>
+  </section>
+
+  <section class="wrap section panel split" id="start">
+    <div class="section-head">
+      <h2>Up and running in minutes</h2>
+      <ol class="start-steps">
+        <li><b>Get the compose file</b> and save it in a new folder.</li>
+        <li><b>Tell it where your media is.</b> A few lines are marked CHANGE.</li>
+        <li><b>Start it</b> and open TMS in your browser.</li>
+      </ol>
+      <div class="buttons">
+        <a href="/docs/getting-started/install/" class="btn primary">Read the install guide</a>
+        <a href="/docs/" class="btn quiet">Browse the docs</a>
+      </div>
+    </div>
+    <pre class="code"><span class="comment"># in the folder with compose.yaml</span>
+docker compose up -d
+
+<span class="comment"># then open</span>
+http://&lt;your-server&gt;:4100</pre>
+  </section>
+</Site>
+
+<style>
+  .hero {
+    padding: 72px 0 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 20px;
+  }
+  .badge {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent-text);
+    background: var(--accent-tint);
+    padding: 4px 10px;
+    border-radius: var(--radius-xs);
+  }
+  h1 {
+    font-size: clamp(40px, 7vw, 64px);
+    line-height: 1.05;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    max-width: 14ch;
+  }
+  .hero-lead {
+    margin: 0;
+    font-size: 20px;
+    color: var(--text-2);
+    max-width: 46ch;
+  }
+  .steps {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+  }
+  .steps .tile {
+    flex: 1 1 260px;
+  }
+  .tile.raised {
+    background: var(--raised);
+  }
+  .step-arrow :global(.icon) {
+    stroke: var(--text-3);
+  }
+  .more {
+    font-weight: 700;
+    color: var(--accent-text);
+  }
+  .start-steps {
+    margin: 8px 0;
+    padding-left: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    color: var(--text-2);
+    font-size: 16px;
+  }
+  .start-steps b {
+    color: var(--text);
+  }
+  @media (max-width: 760px) {
+    .step-arrow {
+      display: none;
+    }
+  }
+</style>

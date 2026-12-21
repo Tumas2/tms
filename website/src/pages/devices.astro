@@ -1,0 +1,229 @@
+---
+import Site from '../layouts/Site.astro';
+import Icon from '../components/Icon.astro';
+
+const screens = [
+  { icon: 'browser', title: 'Any web browser', text: "Type the server's address and you're in. Works on computers, tablets and phones, iPhones too." },
+  { icon: 'phone', title: 'Android app', text: 'Finds the server by itself. Download films, music and podcasts for the trip. Keeps playing with the screen off.' },
+  { icon: 'computer', title: 'Windows and Linux app', text: 'Downloads to the drive you pick, and plays games with a controller.' },
+  { icon: 'tv', title: 'TV view', text: "A big-screen layout for a smart TV's browser. Use the remote, a controller or a keyboard." },
+  { icon: 'box', title: 'TMS box', text: 'A Raspberry Pi 4 that works with your TV remote. Wi-Fi, Bluetooth and sound are set up on screen.' },
+] as const;
+
+const offline = [
+  { icon: 'download', title: 'Download anything', text: 'A film, a whole season, an album, a podcast, an audiobook or a game. Big downloads pick up where they stopped.' },
+  { icon: 'phone', title: 'Smaller travel copies', text: '720p versions take about 1.2 GB for a 50-minute episode, so a whole season fits.' },
+  { icon: 'sync', title: 'Lists that keep up', text: 'Keep a playlist, Up next or a podcast. On home Wi-Fi, the app updates it by itself.' },
+  { icon: 'audiobooks', title: 'Plays in your pocket', text: 'Audiobooks and podcasts keep going with the screen off, with controls on the lock screen and in the car.' },
+] as const;
+---
+<Site
+  title="Devices: TMS"
+  description="How TMS fits into your home: one server, and every screen you have. Download for offline use when you travel."
+>
+  <section class="wrap intro">
+    <h1>Watch anywhere at home</h1>
+    <p class="intro-lead">TMS has two parts. The server keeps your media and gets it ready. The apps and your web browser play it. Put the server wherever suits your home.</p>
+  </section>
+
+  <section class="wrap section" aria-labelledby="setups">
+    <h2 id="setups">Two ways to set it up</h2>
+    <div class="setups">
+      <div class="setup">
+        <div class="section-head">
+          <p class="eyebrow">All in one box</p>
+          <h3>A Raspberry Pi by the TV</h3>
+          <p class="setup-text">One small box runs both the server and the TV app. Plug in a USB drive with your media and connect it to the TV.</p>
+        </div>
+        <div class="diagram">
+          <div class="node"><Icon name="drive" /><span>USB drive<small>your media</small></span></div>
+          <span class="link"><Icon name="down" /></span>
+          <div class="node main">
+            <span class="node-title"><Icon name="box" />Raspberry Pi 4</span>
+            <span class="chips"><span class="chip">TMS server</span><span class="chip">TV app</span></span>
+          </div>
+          <span class="link"><Icon name="down" /></span>
+          <div class="node"><Icon name="tv" /><span>TV<small>over HDMI</small></span></div>
+        </div>
+        <p class="note">Phones and computers at home can still connect to it over Wi-Fi.</p>
+        <p class="good"><b>Good for:</b> <span>one TV, a small library, a simple start.</span></p>
+      </div>
+
+      <div class="setup">
+        <div class="section-head">
+          <p class="eyebrow">One server, many screens</p>
+          <h3>A server somewhere in the house</h3>
+          <p class="setup-text">A mini PC, a NAS or a Raspberry Pi runs the server, out of sight. Every screen in the house connects to it.</p>
+        </div>
+        <div class="diagram">
+          <div class="node main"><Icon name="server" /><span>TMS server<small>mini PC, NAS or Pi, with your drives</small></span></div>
+          <span class="line" aria-hidden="true"></span>
+          <span class="pill">home Wi-Fi or cable</span>
+          <span class="line" aria-hidden="true"></span>
+          <div class="devices">
+            <div class="node"><Icon name="phone" />Phone</div>
+            <div class="node"><Icon name="computer" />Computer</div>
+            <div class="node"><Icon name="tv" />Smart TV</div>
+            <div class="node"><Icon name="box" />TMS box</div>
+          </div>
+        </div>
+        <p class="good"><b>Good for:</b> <span>big libraries, several TVs, a family watching at the same time.</span></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap section" aria-labelledby="screens">
+    <div class="section-head">
+      <h2 id="screens">Every screen you have</h2>
+      <p class="lead">Start a film on the TV and finish it in bed on your phone. TMS remembers where you stopped, and shows what is playing on your other devices.</p>
+    </div>
+    <div class="tiles wide">
+      {screens.map((s) => (
+        <div class="tile"><Icon name={s.icon} /><h3>{s.title}</h3><p>{s.text}</p></div>
+      ))}
+    </div>
+  </section>
+
+  <section class="wrap section panel" aria-labelledby="away">
+    <div class="split">
+      <div class="section-head">
+        <p class="eyebrow">Away from home</p>
+        <h2 id="away">Take part of your library with you</h2>
+        <p class="lead">TMS stays on your home network, out of reach of the internet. So before a trip, the app copies what you want onto your phone or computer. Away from home it works just the same, with no server and no signal.</p>
+      </div>
+      <div class="shot">Screenshot coming: the app's downloads, offline</div>
+    </div>
+    <div class="tiles">
+      {offline.map((o) => (
+        <div class="tile"><Icon name={o.icon} /><h3>{o.title}</h3><p>{o.text}</p></div>
+      ))}
+    </div>
+    <p class="note">Works in the Android app and the Windows and Linux app.</p>
+  </section>
+</Site>
+
+<style>
+  .intro {
+    padding: 56px 0 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  h1 {
+    font-size: clamp(36px, 6vw, 56px);
+    line-height: 1.05;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+  .intro-lead {
+    margin: 0;
+    font-size: 20px;
+    color: var(--text-2);
+    max-width: 52ch;
+  }
+  .setups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
+    gap: 24px;
+  }
+  .setup {
+    background: var(--sidebar);
+    border-radius: 12px;
+    padding: 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .setup h3 {
+    font-size: 22px;
+    font-weight: 800;
+  }
+  .setup-text {
+    margin: 0;
+    color: var(--text-2);
+  }
+  .diagram {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    flex: 1;
+    justify-content: center;
+  }
+  .node {
+    background: var(--raised);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+  }
+  .node small {
+    display: block;
+    font-weight: 400;
+    font-size: 13px;
+    color: var(--text-2);
+  }
+  .node.main {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .node.main:has(> .icon) {
+    flex-direction: row;
+    align-items: center;
+  }
+  .node-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .chips {
+    display: flex;
+    gap: 6px;
+  }
+  .chip {
+    background: var(--control);
+    border-radius: var(--radius-sm);
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+  .link :global(.icon) {
+    stroke: var(--text-3);
+  }
+  .line {
+    width: 2px;
+    height: 20px;
+    background: var(--control-hover);
+  }
+  .pill {
+    font-size: 13px;
+    color: var(--text-2);
+    background: var(--bg);
+    border-radius: 999px;
+    padding: 2px 12px;
+  }
+  .devices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    width: 100%;
+    max-width: 360px;
+  }
+  .devices .node {
+    font-size: 14px;
+  }
+  .good {
+    margin: 0;
+    font-size: 14px;
+  }
+  .good span {
+    color: var(--text-2);
+  }
+  .section > h2 {
+    font-size: 32px;
+  }
+</style>

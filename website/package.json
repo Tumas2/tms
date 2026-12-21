@@ -1,0 +1,16 @@
+{
+  "name": "tms-website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.3",
+    "@fontsource-variable/figtree": "^5.2.0",
+    "astro": "^7.5.2",
+    "sharp": "^0.35.6"
+  }
+}

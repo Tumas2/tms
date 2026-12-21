@@ -1,0 +1,51 @@
+/* The TMS look, from the app's own styles (app/ui/styles.ts). Used by every page. */
+:root,
+:root[data-theme='light'] {
+  color-scheme: dark;
+
+  --bg: #16171a;
+  --sidebar: #1c1d21;
+  --surface: #22242a;
+  --raised: #2a2c31;
+  --control: #3a3d44;
+  --control-hover: #474a52;
+  --text: #f5f5f7;
+  --text-2: #a8abb3;
+  --text-3: #7d818b;
+  --body: #d6d8dd;
+  --accent: #f43e37;
+  --accent-hover: #ff554e;
+  --accent-text: #ff7a74;
+  --accent-tint: rgba(244, 62, 55, 0.16);
+  --font: 'Figtree Variable', 'Figtree', system-ui, sans-serif;
+  --mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  --radius: 8px;
+  --radius-sm: 6px;
+  --radius-xs: 4px;
+
+  /* Starlight (the docs) in the same colours. */
+  --sl-font: var(--font);
+  --sl-font-mono: var(--mono);
+  --sl-color-white: var(--text);
+  --sl-color-gray-1: #e6e7ea;
+  --sl-color-gray-2: var(--body);
+  --sl-color-gray-3: var(--text-2);
+  --sl-color-gray-4: var(--text-3);
+  --sl-color-gray-5: var(--control);
+  --sl-color-gray-6: var(--sidebar);
+  --sl-color-gray-7: var(--surface);
+  --sl-color-black: var(--bg);
+  --sl-color-accent-low: #3d1614;
+  --sl-color-accent: var(--accent);
+  --sl-color-accent-high: #ff8a84;
+  --sl-color-text-accent: #ff8a84;
+  --sl-color-bg-nav: var(--bg);
+  --sl-color-bg-sidebar: var(--sidebar);
+  --sl-color-hairline: var(--raised);
+  --sl-color-hairline-light: var(--raised);
+  --sl-color-hairline-shade: var(--bg);
+  /* Note boxes in the TMS red, not blue. */
+  --sl-color-blue-low: var(--surface);
+  --sl-color-blue: var(--accent);
+  --sl-color-blue-high: #ff8a84;
+}

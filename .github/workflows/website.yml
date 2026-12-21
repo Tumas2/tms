@@ -1,0 +1,60 @@
+# Builds the website (website/) when it changes on main, and uploads it to tms.tums.se on one.com over SFTP.
+# Secrets: ONECOM_HOST, ONECOM_PORT, ONECOM_USER, ONECOM_PASSWORD.
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - '.github/workflows/website.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website
+  cancel-in-progress: false
+
+env:
+  # The site's folder on one.com. Files there that the build doesn't have are removed, so this must be the site's
+  # own folder.
+  REMOTE_DIR: /customers/d/0/d/tums.se/httpd.www/tms
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Install lftp
+        run: sudo apt-get update && sudo apt-get install -y lftp
+
+      - name: Upload to one.com
+        env:
+          HOST: ${{ secrets.ONECOM_HOST }}
+          PORT: ${{ secrets.ONECOM_PORT }}
+          USER_NAME: ${{ secrets.ONECOM_USER }}
+          LFTP_PASSWORD: ${{ secrets.ONECOM_PASSWORD }}
+        run: |
+          case "$REMOTE_DIR" in */tms) ;; *) echo "REMOTE_DIR must end in /tms"; exit 1 ;; esac
+          lftp -c "
+            set sftp:auto-confirm yes
+            set net:max-retries 2
+            set net:timeout 30
+            open --env-password -u \"$USER_NAME\" -p \"$PORT\" sftp://$HOST
+            mirror --reverse --delete --verbose dist \"$REMOTE_DIR\"
+          "

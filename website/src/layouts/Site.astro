@@ -1,0 +1,57 @@
+---
+// The frame around the feature pages (home, devices): header, footer, fonts, colours.
+// The docs use Starlight's own frame instead.
+import '@fontsource-variable/figtree';
+import '../styles/tokens.css';
+import '../styles/site.css';
+import logo from '../assets/tms-logo-on-dark.svg';
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+const path = Astro.url.pathname;
+const nav = [
+  { href: '/', label: 'Features' },
+  { href: '/devices/', label: 'Devices' },
+  { href: '/docs/', label: 'Docs' },
+];
+const github = 'https://github.com/Tumas2/tms';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+  </head>
+  <body>
+    <header class="top">
+      <nav class="wrap nav" aria-label="Main">
+        <a href="/" class="brand"><img src={logo.src} alt="TMS" width="88" height="30" /></a>
+        {nav.map((item) => (
+          <a href={item.href} aria-current={path === item.href ? 'page' : undefined}>{item.label}</a>
+        ))}
+        <a href={github} class="btn small quiet">GitHub</a>
+        <a href="/docs/getting-started/install/" class="btn small primary">Get started</a>
+      </nav>
+    </header>
+    <main>
+      <slot />
+    </main>
+    <footer class="foot">
+      <div class="wrap foot-row">
+        <span class="foot-brand"><img src={logo.src} alt="TMS" width="65" height="22" /> · free software under AGPL-3.0</span>
+        <a href="/docs/">Docs</a>
+        <a href={github}>GitHub</a>
+        <a href={`${github}/blob/main/LICENSE`}>Licence</a>
+      </div>
+    </footer>
+  </body>
+</html>

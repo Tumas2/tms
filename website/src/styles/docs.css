@@ -1,0 +1,42 @@
+/* Small changes to Starlight so the docs feel like TMS: rounder, no borders, Figtree headings. */
+body {
+  -webkit-font-smoothing: antialiased;
+}
+
+.sl-markdown-content h1,
+.sl-markdown-content h2,
+.content-panel h1 {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.sl-markdown-content table {
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.sl-markdown-content :is(th, td) {
+  border: 0;
+}
+
+.sl-markdown-content tr:nth-child(even) {
+  background: var(--sidebar);
+}
+
+.sidebar-content a[aria-current='page'] {
+  background: var(--control);
+  color: var(--text);
+  border-radius: var(--radius-sm);
+}
+
+site-search button[data-open-modal] {
+  border: 0;
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.starlight-aside {
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface);
+}

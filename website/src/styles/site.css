@@ -1,0 +1,268 @@
+/* The feature pages (home, devices). Dark, like TMS: no borders, no shadows, one red. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 15px/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--text);
+  text-decoration: none;
+}
+a:hover {
+  color: var(--accent-hover);
+}
+
+main {
+  padding: 0 40px;
+}
+
+.wrap {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+/* Header and footer */
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg);
+  padding: 16px 40px;
+}
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 28px;
+}
+.nav > a:not(.btn) {
+  font-weight: 600;
+  color: var(--text-2);
+}
+.nav > a[aria-current='page'] {
+  color: var(--text);
+  font-weight: 700;
+}
+.brand {
+  margin-right: auto;
+  display: flex;
+}
+.brand img {
+  display: block;
+  height: 30px;
+  width: auto;
+}
+.foot {
+  background: var(--sidebar);
+  padding: 40px;
+  margin-top: 96px;
+}
+.foot-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 32px;
+  align-items: center;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.foot-row a {
+  color: var(--text-2);
+}
+.foot-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: var(--radius);
+  font-weight: 700;
+  font-size: 15px;
+}
+.btn.small {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+.btn.primary {
+  background: var(--accent);
+  color: #fff;
+}
+.btn.primary:hover {
+  background: var(--accent-hover);
+  color: #fff;
+}
+.btn.quiet {
+  background: var(--control);
+}
+.btn.quiet:hover {
+  background: var(--control-hover);
+  color: var(--text);
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* Sections */
+.section {
+  margin: 0 auto 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+h1,
+h2,
+h3 {
+  margin: 0;
+}
+.section h2 {
+  font-size: 40px;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.lead {
+  margin: 0;
+  font-size: 17px;
+  color: var(--text-2);
+  max-width: 62ch;
+}
+.eyebrow {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+}
+.note {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.panel {
+  background: var(--sidebar);
+  border-radius: 12px;
+  padding: 48px;
+}
+.split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+  gap: 48px;
+  align-items: center;
+}
+
+/* Tiles */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 16px;
+}
+.tiles.wide {
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+}
+.tile {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tile h3 {
+  font-size: 17px;
+  font-weight: 700;
+}
+.tile p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+/* Lists with an icon in front */
+.points {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.points li {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+.points .muted {
+  color: var(--text-2);
+}
+
+/* Screenshot that hasn't been taken yet */
+.shot {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: var(--surface);
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+  text-align: center;
+  padding: 16px;
+}
+.shot.square {
+  aspect-ratio: 4 / 3;
+}
+
+pre.code {
+  margin: 0;
+  background: var(--bg);
+  border-radius: var(--radius);
+  padding: 24px;
+  font: 14px/1.7 var(--mono);
+  overflow-x: auto;
+}
+pre.code .comment {
+  color: var(--text-2);
+}
+
+@media (max-width: 760px) {
+  main,
+  .top,
+  .foot {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+  .top {
+    position: static;
+  }
+  .section h2 {
+    font-size: 30px;
+  }
+  .panel {
+    padding: 24px;
+  }
+}
