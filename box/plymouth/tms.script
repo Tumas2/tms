@@ -1,0 +1,10 @@
+# The TMS logo centered on the web UI background (#16171a). logo.png is drawn for a 2160-pixel-high
+# screen, and scaled to the real one so it looks the same on 1080p and 4K.
+Window.SetBackgroundTopColor(0.086, 0.090, 0.102);
+Window.SetBackgroundBottomColor(0.086, 0.090, 0.102);
+logo = Image("logo.png");
+scale = Window.GetHeight() / 2160;
+logo = logo.Scale(Math.Int(logo.GetWidth() * scale), Math.Int(logo.GetHeight() * scale));
+sprite = Sprite(logo);
+sprite.SetX(Window.GetX() + Window.GetWidth() / 2 - logo.GetWidth() / 2);
+sprite.SetY(Window.GetY() + Window.GetHeight() / 2 - logo.GetHeight() / 2);

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-games-stop"
+description = "Enables the games_stop command without any pre-configured scope."
+commands.allow = ["games_stop"]
+
+[[permission]]
+identifier = "deny-games-stop"
+description = "Denies the games_stop command without any pre-configured scope."
+commands.deny = ["games_stop"]

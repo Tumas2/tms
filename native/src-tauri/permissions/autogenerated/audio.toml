@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-audio"
+description = "Enables the audio command without any pre-configured scope."
+commands.allow = ["audio"]
+
+[[permission]]
+identifier = "deny-audio"
+description = "Denies the audio command without any pre-configured scope."
+commands.deny = ["audio"]

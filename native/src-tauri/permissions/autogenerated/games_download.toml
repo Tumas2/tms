@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-games-download"
+description = "Enables the games_download command without any pre-configured scope."
+commands.allow = ["games_download"]
+
+[[permission]]
+identifier = "deny-games-download"
+description = "Denies the games_download command without any pre-configured scope."
+commands.deny = ["games_download"]

@@ -1,0 +1,7 @@
+# Builds the TMS app for Linux (the desktop app, and the TV box in TV mode), on the
+# same Fedora as the box, so it runs there as built. Used by native/linux/build.sh.
+FROM registry.fedoraproject.org/fedora:44
+RUN dnf -y install rust cargo gcc gcc-c++ pkgconf-pkg-config webkit2gtk4.1-devel libsoup3-devel gtk3-devel \
+      openssl-devel librsvg2-devel libappindicator-gtk3-devel dbus-devel nodejs npm patchelf file rpm-build \
+    && dnf clean all
+WORKDIR /src

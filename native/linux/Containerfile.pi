@@ -1,0 +1,17 @@
+# Builds the TMS app for a Raspberry Pi test box: Raspberry Pi OS
+# (Debian 13 trixie, arm64). Cross-compiled on the server: Debian's arm64 libraries (multiarch) and an
+# aarch64 linker, so the program matches the Pi's libraries. Used by native/linux/build-pi.sh.
+FROM docker.io/library/debian:trixie
+RUN dpkg --add-architecture arm64 && apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl gcc g++ pkg-config gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross \
+      libwebkit2gtk-4.1-dev:arm64 libsoup-3.0-dev:arm64 libgtk-3-dev:arm64 libssl-dev:arm64 librsvg2-dev:arm64 \
+      libayatana-appindicator3-dev:arm64 libdbus-1-dev:arm64 \
+    && rm -rf /var/lib/apt/lists/*
+# Rust from rustup (Debian's is older than the app needs), the same version as the Fedora build.
+ENV RUSTUP_HOME=/opt/rustup PATH=/opt/cargo/bin:$PATH
+RUN curl -sSf https://sh.rustup.rs | CARGO_HOME=/opt/cargo sh -s -- -y --profile minimal --default-toolchain 1.99.0 \
+      --target aarch64-unknown-linux-gnu && chmod -R a+rwX /opt/rustup /opt/cargo
+ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
+    CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc CXX_aarch64_unknown_linux_gnu=aarch64-linux-gnu-g++ \
+    PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_PATH=/usr/lib/aarch64-linux-gnu/pkgconfig PKG_CONFIG_LIBDIR=/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
+WORKDIR /src

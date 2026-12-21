@@ -1,0 +1,10 @@
+drop index collection_queue_owner;
+drop index podcast_info_feed_id;
+alter table podcast_info drop column download_error;
+alter table podcast_info drop column download_path;
+alter table podcast_info drop column download_status;
+alter table podcast_info drop column episode;
+alter table podcast_info drop column season;
+alter table podcast_info drop column duration;
+alter table podcast_info drop column audio_url;
+drop table podcast;

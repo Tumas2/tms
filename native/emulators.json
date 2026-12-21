@@ -1,0 +1,454 @@
+{
+  "snapshot": "emulators-2",
+  "made": "2026-10-19",
+  "release": "https://github.com/Tumas2/tms/releases/tag/emulators-2",
+  "consoles": {
+    "gb": "gambatte",
+    "gba": "mgba",
+    "nds": "melonds",
+    "nes": "fceumm",
+    "snes": "snes9x",
+    "n64": "mupen64plus_next",
+    "segaMS": "genesis_plus_gx",
+    "segaMD": "genesis_plus_gx",
+    "segaGG": "genesis_plus_gx",
+    "psx": "pcsx_rearmed",
+    "ps2": "pcsx2"
+  },
+  "cores": {
+    "gambatte": {
+      "name": "Gambatte",
+      "authors": "sinamas and the libretro team",
+      "license": "GPLv2",
+      "files": {
+        "android-arm64-v8a": {
+          "file": "gambatte-android-arm64-v8a.so.zip",
+          "size": 433996,
+          "sha256": "9d24a538f1631220e3df6ddde20290596728afdcf5de8227994789269f160018",
+          "built": "2026-10-19",
+          "library": "gambatte_libretro_android.so"
+        },
+        "android-x86_64": {
+          "file": "gambatte-android-x86_64.so.zip",
+          "size": 435079,
+          "sha256": "7634e87b97f0aa8767b8626855ddd8e722196274f6757d77452ee83a9713145d",
+          "built": "2026-10-19",
+          "library": "gambatte_libretro_android.so"
+        },
+        "linux-x86_64": {
+          "file": "gambatte-linux-x86_64.so.zip",
+          "size": 528013,
+          "sha256": "c581e992533ef23c40f90305dd5a0eb8d409a9eaa6467cad82824e2aa683e1ea",
+          "built": "2026-10-19",
+          "library": "gambatte_libretro.so"
+        },
+        "linux-aarch64": {
+          "file": "gambatte-linux-aarch64.so.zip",
+          "size": 519939,
+          "sha256": "d85a33805296cf31595a38cd62aec2de623f5e7726c68a942a05ed1cae2a56dc",
+          "built": "2026-10-19",
+          "library": "gambatte_libretro.so"
+        },
+        "windows-x86_64": {
+          "file": "gambatte-windows-x86_64.dll.zip",
+          "size": 467935,
+          "sha256": "474ea31eb6b1299763cdb69f70baeb228e1ae8fc547c249b7f5eebe42182a7e0",
+          "built": "2026-10-19",
+          "library": "gambatte_libretro.dll"
+        }
+      },
+      "sources": {
+        "2026-10-19": "https://github.com/libretro/gambatte-libretro/tree/d9d6cd06382d1ced30de34d56d3609452323dab1"
+      }
+    },
+    "mgba": {
+      "name": "mGBA",
+      "authors": "endrift (Vicki Pfau)",
+      "license": "MPLv2.0",
+      "files": {
+        "android-arm64-v8a": {
+          "file": "mgba-android-arm64-v8a.so.zip",
+          "size": 419371,
+          "sha256": "d34647c8424b16ae02638d91e0567fe6553b402fd2ffbf7d54941043751a66d4",
+          "built": "2026-10-19",
+          "library": "mgba_libretro_android.so"
+        },
+        "android-x86_64": {
+          "file": "mgba-android-x86_64.so.zip",
+          "size": 420304,
+          "sha256": "86bd0ac5effc72dcd330a727d4d6940bc4ccf57e43af8f9de333082a4da1f511",
+          "built": "2026-10-19",
+          "library": "mgba_libretro_android.so"
+        },
+        "linux-x86_64": {
+          "file": "mgba-linux-x86_64.so.zip",
+          "size": 524108,
+          "sha256": "d7595c1ec743863dd8d40850307382f704198a5cfaed0bde87e5df9c04a2c904",
+          "built": "2026-10-19",
+          "library": "mgba_libretro.so"
+        },
+        "linux-aarch64": {
+          "file": "mgba-linux-aarch64.so.zip",
+          "size": 525008,
+          "sha256": "37aebdeaa54ed46bfcf1a0af6fd61148c2c9f167a02b82fda5064334826224d6",
+          "built": "2026-10-19",
+          "library": "mgba_libretro.so"
+        },
+        "windows-x86_64": {
+          "file": "mgba-windows-x86_64.dll.zip",
+          "size": 569966,
+          "sha256": "1d26efab5022855466f3077d2dec963798e69e5861ad076ef0e321d75fd0e157",
+          "built": "2026-10-19",
+          "library": "mgba_libretro.dll"
+        }
+      },
+      "sources": {
+        "2026-10-19": "https://github.com/libretro/mgba/tree/7a12d6d4b9acb14c0ae62c9166b6a2f3d08007f6"
+      }
+    },
+    "melonds": {
+      "name": "melonDS",
+      "authors": "Arisotura and the melonDS team",
+      "license": "GPLv3",
+      "files": {
+        "android-arm64-v8a": {
+          "file": "melonds-android-arm64-v8a.so.zip",
+          "size": 690401,
+          "sha256": "73254a4f46ae099a8f4b715cdbc62a2de6ba81eed65d5ff2afe11410562c1e03",
+          "built": "2026-10-19",
+          "library": "melonds_libretro_android.so"
+        },
+        "android-x86_64": {
+          "file": "melonds-android-x86_64.so.zip",
+          "size": 701240,
+          "sha256": "06c75829a99cc0f6696fa3514396009b267f14a3a9606e27b64a1658ca85f8cc",
+          "built": "2026-10-19",
+          "library": "melonds_libretro_android.so"
+        },
+        "linux-x86_64": {
+          "file": "melonds-linux-x86_64.so.zip",
+          "size": 897960,
+          "sha256": "87e72de69522c07a51c1d17bbf396ddbb2d1233d57a9e4399a89090d63136062",
+          "built": "2026-10-19",
+          "library": "melonds_libretro.so"
+        },
+        "linux-aarch64": {
+          "file": "melonds-linux-aarch64.so.zip",
+          "size": 808019,
+          "sha256": "453585f0719eb3558d8a9833fbfd53edb05ef9b5882fec915eaa12abf0918bc0",
+          "built": "2026-10-19",
+          "library": "melonds_libretro.so"
+        },
+        "windows-x86_64": {
+          "file": "melonds-windows-x86_64.dll.zip",
+          "size": 1254980,
+          "sha256": "79eafd4fa913f3392c4d71737022d845b79a623add17c9f4353a82f3bfa11e36",
+          "built": "2026-10-19",
+          "library": "melonds_libretro.dll"
+        }
+      },
+      "sources": {
+        "2026-10-19": "https://github.com/libretro/melonds/tree/66b5d2634cd0a79030562811e6e05f5532f800ba"
+      }
+    },
+    "fceumm": {
+      "name": "FCEUmm",
+      "authors": "the FCEU team",
+      "license": "GPLv2",
+      "files": {
+        "android-arm64-v8a": {
+          "file": "fceumm-android-arm64-v8a.so.zip",
+          "size": 445599,
+          "sha256": "f0d863e8065e6ba47db7a4a15b912a27c7c05de832ea0b0f46706af9bd7736fd",
+          "built": "2026-10-19",
+          "library": "fceumm_libretro_android.so"
+        },
+        "android-x86_64": {
+          "file": "fceumm-android-x86_64.so.zip",
+          "size": 462885,
+          "sha256": "aadc803c416eaea2c8a742c4dd30de55ddd1addb5e5c5749b18cfc96e0605a75",
+          "built": "2026-10-19",
+          "library": "fceumm_libretro_android.so"
+        },
+        "linux-x86_64": {
+          "file": "fceumm-linux-x86_64.so.zip",
+          "size": 691604,
+          "sha256": "d9ea23f75c64720e4fadcdba4dcd3497ed6ef0149b494d3eca7f23a08757a072",
+          "built": "2026-10-19",
+          "library": "fceumm_libretro.so"
+        },
+        "linux-aarch64": {
+          "file": "fceumm-linux-aarch64.so.zip",
+          "size": 671067,
+          "sha256": "7dc101a4add24566ad98dbe7d8016723dec4f405e03bc3fd4345968b971736e4",
+          "built": "2026-10-19",
+          "library": "fceumm_libretro.so"
+        },
+        "windows-x86_64": {
+          "file": "fceumm-windows-x86_64.dll.zip",
+          "size": 649465,
+          "sha256": "81b9f6971243d5c8bf916f7ba64ebb3e6fb5e734beb234462dccb683b22ade85",
+          "built": "2026-10-19",
+          "library": "fceumm_libretro.dll"
+        }
+      },
+      "sources": {
+        "2026-10-19": "https://github.com/libretro/libretro-fceumm/tree/ac0d00a7fc01166f84c7bac01d1084ebfd2b865e"
+      }
+    },
+    "snes9x": {
+      "name": "Snes9x",
+      "authors": "the Snes9x team",
+      "license": "Non-commercial",
+      "files": {
+        "android-arm64-v8a": {
+          "file": "snes9x-android-arm64-v8a.so.zip",
+          "size": 890362,
+          "sha256": "63ab54cd21e8f01c7d543ddacd73a977bb08e3b0fa4dbda796de12670ae6499c",
+          "built": "2026-10-19",
+          "library": "snes9x_libretro_android.so"
+        },
+        "android-x86_64": {
+          "file": "snes9x-android-x86_64.so.zip",
+          "size": 1007208,
+          "sha256": "c4a3bf5c1c15a3c64d540b3429f637b216aeea4f2ae01b5d235eb74435730b9e",
+          "built": "2026-10-19",
+          "library": "snes9x_libretro_android.so"
+        },
+        "linux-x86_64": {
+          "file": "snes9x-linux-x86_64.so.zip",
+          "size": 917066,
+          "sha256": "05018a4aa2ad7b87de8d7b1956c1d64cfd516783f1265c0dc0725875b89fc648",
+          "built": "2026-10-19",
+          "library": "snes9x_libretro.so"
+        },
+        "linux-aarch64": {
+          "file": "snes9x-linux-aarch64.so.zip",
+          "size": 926696,
+          "sha256": "f7e6dddea87150365042ed7d9b29d505e4634c4ce622e6ea3d4d4534f4169ec4",
+          "built": "2026-10-19",
+          "library": "snes9x_libretro.so"
+        },
+        "windows-x86_64": {
+          "file": "snes9x-windows-x86_64.dll.zip",
+          "size": 1316252,
+          "sha256": "e00815f536024ce52377eece12e48f93bad7666bcab21562b02048cab3ad6697",
+          "built": "2026-10-19",
+          "library": "snes9x_libretro.dll"
+        }
+      },
+      "sources": {
+        "2026-10-19": "https://github.com/libretro/snes9x/tree/fae2fea08f74180759ef540ee94259213f503480"
+      }
+    },
+    "mupen64plus_next": {
+      "name": "Mupen64Plus-Next",
+      "authors": "the Mupen64Plus team",
+      "license": "GPLv2",
+      "files": {
+        "android-arm64-v8a": {
+          "file": "mupen64plus_next-android-arm64-v8a.so.zip",
+          "size": 2201357,
+          "sha256": "9c4376b3884244ad258b755ae30b82c5260522b6ad7a57ed19b8b329371ee187",
+          "built": "2026-10-19",
+          "library": "mupen64plus_next_gles3_libretro_android.so"
+        },
+        "android-x86_64": {
+          "file": "mupen64plus_next-android-x86_64.so.zip",
+          "size": 1324692,
+          "sha256": "e9dcb1831f558e0a97b665f9cd25467325be0cbe1002c61bc69e3fbe3480a1a0",
+          "built": "2026-10-19",
+          "library": "mupen64plus_next_gles3_libretro_android.so"
+        },
+        "linux-x86_64": {
+          "file": "mupen64plus_next-linux-x86_64.so.zip",
+          "size": 2719491,
+          "sha256": "2ee8a8c5ac6e1c82f343b5758a903253a85e68565e21dac02a9556b1cc946b31",
+          "built": "2026-10-19",
+          "library": "mupen64plus_next_libretro.so"
+        },
+        "linux-aarch64": {
+          "file": "mupen64plus_next-linux-aarch64.so.zip",
+          "size": 1497852,
+          "sha256": "51a6a2892bda1d393b92cc5a2bd54432a88719e1759b5a70fc3be20e6ca5c585",
+          "built": "2026-10-19",
+          "library": "mupen64plus_next_libretro.so"
+        },
+        "windows-x86_64": {
+          "file": "mupen64plus_next-windows-x86_64.dll.zip",
+          "size": 3057851,
+          "sha256": "a4d3f8da75b25a2ed42b5508013a5655f396c6df0d9ec3a5b0f20e4b2ce1b3af",
+          "built": "2026-10-19",
+          "library": "mupen64plus_next_libretro.dll"
+        }
+      },
+      "sources": {
+        "2026-10-19": "https://github.com/libretro/mupen64plus-libretro-nx/tree/12edd2c74a517ff86dfa8cfc71ad75e4c10486d5"
+      }
+    },
+    "genesis_plus_gx": {
+      "name": "Genesis Plus GX",
+      "authors": "Charles MacDonald, Eke-Eke",
+      "license": "Non-commercial",
+      "files": {
+        "android-arm64-v8a": {
+          "file": "genesis_plus_gx-android-arm64-v8a.so.zip",
+          "size": 1133708,
+          "sha256": "c5775af371809dd3c4e928863c698fbcdfeaffec4e106b77e3f91fa2ed9f84e3",
+          "built": "2026-10-19",
+          "library": "genesis_plus_gx_libretro_android.so"
+        },
+        "android-x86_64": {
+          "file": "genesis_plus_gx-android-x86_64.so.zip",
+          "size": 1163851,
+          "sha256": "7c9ca81018e4e9132a4da22f261ad0b800567bbab0d60456cc6206d32b165bb4",
+          "built": "2026-10-19",
+          "library": "genesis_plus_gx_libretro_android.so"
+        },
+        "linux-x86_64": {
+          "file": "genesis_plus_gx-linux-x86_64.so.zip",
+          "size": 1307823,
+          "sha256": "4af6c46a058e38fb2d8bae3a36d7d726a92af63a30856891a82d3944fc7e8d38",
+          "built": "2026-10-19",
+          "library": "genesis_plus_gx_libretro.so"
+        },
+        "linux-aarch64": {
+          "file": "genesis_plus_gx-linux-aarch64.so.zip",
+          "size": 1241309,
+          "sha256": "9f62aba6fb851ea934e0dde78a43265726587550c45a17140be1ef10a51150d7",
+          "built": "2026-10-19",
+          "library": "genesis_plus_gx_libretro.so"
+        },
+        "windows-x86_64": {
+          "file": "genesis_plus_gx-windows-x86_64.dll.zip",
+          "size": 944184,
+          "sha256": "38af4c3b6e93e9f97d80ccfaf743637dad56e517848ea4813ecef8c1304b5c2e",
+          "built": "2026-10-19",
+          "library": "genesis_plus_gx_libretro.dll"
+        }
+      },
+      "sources": {
+        "2026-10-19": "https://github.com/libretro/Genesis-Plus-GX/tree/aa74d79634cd230f65cce4180e92688e53883d2f"
+      }
+    },
+    "pcsx_rearmed": {
+      "name": "PCSX ReARMed",
+      "authors": "the PCSX team, notaz",
+      "license": "GPLv2",
+      "files": {
+        "android-arm64-v8a": {
+          "file": "pcsx_rearmed-android-arm64-v8a.so.zip",
+          "size": 532614,
+          "sha256": "cb443040aa8f04660532ec3b28506117cb14e0c0d8e24929142ab2953d470bdd",
+          "built": "2026-10-19",
+          "library": "pcsx_rearmed_libretro_android.so"
+        },
+        "android-x86_64": {
+          "file": "pcsx_rearmed-android-x86_64.so.zip",
+          "size": 611653,
+          "sha256": "747a35ad7e4e9179f5a45645025606784990d4b463a12ab61e8cf6ca4ff04034",
+          "built": "2026-10-19",
+          "library": "pcsx_rearmed_libretro_android.so"
+        },
+        "linux-x86_64": {
+          "file": "pcsx_rearmed-linux-x86_64.so.zip",
+          "size": 725863,
+          "sha256": "aa5991af9f71d766fdba2b6707b8cd2dc72ea368a84e9288b5ea59c746dbe8b3",
+          "built": "2026-10-19",
+          "library": "pcsx_rearmed_libretro.so"
+        },
+        "linux-aarch64": {
+          "file": "pcsx_rearmed-linux-aarch64.so.zip",
+          "size": 650121,
+          "sha256": "c837fdc08a3faccc1621fe290e62993f76eca1f705a5d7900de6f31841098402",
+          "built": "2026-10-19",
+          "library": "pcsx_rearmed_libretro.so"
+        },
+        "windows-x86_64": {
+          "file": "pcsx_rearmed-windows-x86_64.dll.zip",
+          "size": 846164,
+          "sha256": "a42347437ebe407955c799771aa08e24f1a60d37a0ece7ed2aaefdf463e7dfc4",
+          "built": "2026-10-19",
+          "library": "pcsx_rearmed_libretro.dll"
+        }
+      },
+      "sources": {
+        "2026-10-19": "https://github.com/libretro/pcsx_rearmed/tree/c8816799b50388e61cfe237fe2cdbb7d8175f20a"
+      }
+    },
+    "pcsx2": {
+      "name": "LRPS2 (PCSX2)",
+      "authors": "the PCSX2 team and the libretro team",
+      "license": "GPLv3",
+      "files": {
+        "android-arm64-v8a": {
+          "file": "pcsx2-android-arm64-v8a.so.zip",
+          "size": 3333482,
+          "sha256": "47175d89458ceaca5bf4071b8b002edde12093d4f7001db4046ad85415049cce",
+          "built": "2026-10-21",
+          "library": "pcsx2_libretro_android.so"
+        },
+        "android-x86_64": {
+          "file": "pcsx2-android-x86_64.so.zip",
+          "size": 4061461,
+          "sha256": "a95cb906508e39b4ab1b9c04dcbfa0d91a29680e334fcd972134215be450824e",
+          "built": "2026-10-21",
+          "library": "pcsx2_libretro_android.so"
+        },
+        "linux-x86_64": {
+          "file": "pcsx2-linux-x86_64.so.zip",
+          "size": 4630088,
+          "sha256": "5315db318f753f6758a715e247165b189384da757d8bfc798db90d549ee2229c",
+          "built": "2026-10-21",
+          "library": "pcsx2_libretro.so"
+        },
+        "linux-aarch64": {
+          "file": "pcsx2-linux-aarch64.so.zip",
+          "size": 3903799,
+          "sha256": "d4f70f0a8e9ac61ae814700d609a1de75f0c400ba6883d0b187054f879cfda8d",
+          "built": "2026-10-21",
+          "library": "pcsx2_libretro.so"
+        },
+        "windows-x86_64": {
+          "file": "pcsx2-windows-x86_64.dll.zip",
+          "size": 3759920,
+          "sha256": "a1f9459f93846caad294d4bf4675ffaa5cfde71bf792b3102a50e944b72a98a3",
+          "built": "2026-10-21",
+          "library": "pcsx2_libretro.dll"
+        }
+      },
+      "sources": {
+        "2026-10-21": "https://github.com/libretro/ps2/tree/6664c60294ee05fe5e8c7645ab7da546dae78ed2"
+      }
+    }
+  },
+  "frontends": {
+    "retroarch": {
+      "name": "RetroArch",
+      "authors": "the libretro team",
+      "license": "GPLv3",
+      "version": "1.22.2",
+      "source": "https://github.com/libretro/RetroArch/tree/v1.22.2",
+      "files": {
+        "windows-x86_64": {
+          "file": "retroarch-1.22.2-windows-x86_64.7z",
+          "size": 202509078,
+          "sha256": "b2139b1d0f9d4526dc6b5ce23cbb3efdc766096fa6f2c3df016818b486ac6372",
+          "built": null
+        },
+        "linux-x86_64": {
+          "file": "retroarch-1.22.2-linux-x86_64.7z",
+          "size": 179361448,
+          "sha256": "7d62da9a21397d6e1b9490785cedbeafd262781b50115076736fbe8a77ef30e9",
+          "built": null
+        },
+        "linux-aarch64": {
+          "file": "retroarch-1.22.2-linux-aarch64.7z",
+          "size": 4469746,
+          "sha256": "7802912ad700f353bba4580719dd4d848d148193a278b09dd4a19c3cdd6f5a7d",
+          "built": null
+        }
+      }
+    }
+  }
+}

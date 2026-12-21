@@ -1,0 +1,99 @@
+# Builds the Android app (native/) when the release branch changes, and puts it on GitHub as the
+# "app-latest" release: https://github.com/<owner>/tms/releases/download/app-latest/tms.apk
+# Signed with the release key from the repository secrets (ANDROID_KEYSTORE_BASE64 and the others
+# below). Without them the APK is signed with a throwaway key, good for testing only.
+name: Android app
+
+on:
+  push:
+    branches: [release]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-app
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: native/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native/src-tauri -> target
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Android NDK
+        run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+
+      - run: npm ci
+
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::warning::No signing key in the secrets: this APK is signed with a throwaway key"
+            exit 0
+          fi
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/tms-release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/tms-release.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > src-tauri/gen/android/keystore.properties
+
+      # versionCode goes up with every run, so phones accept it as an update. The version is
+      # major.minor from tauri.conf.json (bumped by hand, e.g. for a new bridge level) and the run
+      # number.
+      - name: Build
+        run: |
+          code=$((1000 + GITHUB_RUN_NUMBER))
+          version="$(node -p "require('./src-tauri/tauri.conf.json').version.split('.').slice(0, 2).join('.')").${GITHUB_RUN_NUMBER}"
+          echo "version=$version" >> "$GITHUB_ENV"
+          config="{\"version\":\"${version}\",\"bundle\":{\"android\":{\"versionCode\":${code}}}}"
+          npx tauri android build --apk --target aarch64 --target x86_64 --config "$config"
+          cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk "$RUNNER_TEMP/tms.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tms-apk
+          path: ${{ runner.temp }}/tms.apk
+
+      # One moving release, so the newest APK is always at the same address
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete app-latest --cleanup-tag --yes || true
+          gh release create app-latest "$RUNNER_TEMP/tms.apk" \
+            --target "$GITHUB_SHA" \
+            --title "TMS app (Android)" \
+            --notes "Version ${version}, built from ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}. Install tms.apk on the phone."

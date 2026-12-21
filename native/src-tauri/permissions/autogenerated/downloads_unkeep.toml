@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-downloads-unkeep"
+description = "Enables the downloads_unkeep command without any pre-configured scope."
+commands.allow = ["downloads_unkeep"]
+
+[[permission]]
+identifier = "deny-downloads-unkeep"
+description = "Denies the downloads_unkeep command without any pre-configured scope."
+commands.deny = ["downloads_unkeep"]

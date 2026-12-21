@@ -1,0 +1,10 @@
+# Not part of the server image.
+.git
+node_modules
+tmp
+native
+!native/emulators.json
+!native/profiles.json
+docs
+*.apk
+.DS_Store

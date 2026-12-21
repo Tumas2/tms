@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-games-command"
+description = "Enables the games_command command without any pre-configured scope."
+commands.allow = ["games_command"]
+
+[[permission]]
+identifier = "deny-games-command"
+description = "Denies the games_command command without any pre-configured scope."
+commands.deny = ["games_command"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-box-call"
+description = "Enables the box_call command without any pre-configured scope."
+commands.allow = ["box_call"]
+
+[[permission]]
+identifier = "deny-box-call"
+description = "Denies the box_call command without any pre-configured scope."
+commands.deny = ["box_call"]

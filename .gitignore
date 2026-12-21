@@ -1,0 +1,14 @@
+node_modules/
+db/*.sqlite
+tmp/
+.DS_Store
+__pycache__/
+
+# Kept on this computer only, never pushed: private notes and docs, the agents' instructions, this server's dev.sh
+# settings.
+private/
+CLAUDE.md
+AGENTS.md
+.agents/
+.dev.env
+native/src-tauri/target-pi/

@@ -1,0 +1,15 @@
+# Remote buttons (box/tms-keys.py). Copy to /etc/systemd/system and tms-keys.py to
+# /usr/local/bin/tms-keys. TMS_KEYS_DIR is the TV app's data folder/keys (the app writes the settings there).
+[Unit]
+Description=TMS: remote buttons
+After=systemd-udev-settle.service
+
+[Service]
+Environment=TMS_KEYS_DIR=/home/tms/.local/share/se.tums.tms/keys
+Environment=TMS_KEYS_USER=tms
+ExecStart=/usr/local/bin/tms-keys
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,2 @@
+# USB drives on the TMS box mount by themselves (tms-usb-mount.sh). Copy to /etc/udev/rules.d.
+ACTION=="add", SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="filesystem", RUN+="/usr/local/bin/tms-usb-mount %k"

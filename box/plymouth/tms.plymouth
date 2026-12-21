@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=TMS
+Description=The TMS logo on the web UI background
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/tms
+ScriptFile=/usr/share/plymouth/themes/tms/tms.script

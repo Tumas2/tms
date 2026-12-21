@@ -1,0 +1,13 @@
+drop table progress;
+drop table track;
+drop table media_file;
+drop table youtube_info;
+drop table podcast_info;
+drop table audiobook_info;
+drop table episode_info;
+drop table movie_info;
+drop table item_in_collection;
+drop table collection;
+drop table media_item;
+drop table user;
+drop table library;

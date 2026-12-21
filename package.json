@@ -1,0 +1,30 @@
+{
+  "name": "tms",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "NODE_ENV=development node --watch --watch-path=./app --watch-path=./db --watch-path=./server.ts --import remix/node-tsx server.ts",
+    "hmr": "NODE_ENV=development node hmr.ts",
+    "start": "NODE_ENV=production node --import remix/node-tsx server.ts",
+    "test": "NODE_ENV=test remix test",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=24.3.0"
+  },
+  "dependencies": {
+    "@sqlite.org/sqlite-wasm": "3.53.4-build1",
+    "esbuild": "0.27.7",
+    "fast-xml-parser": "4.5.0",
+    "hls.js": "1.7.3",
+    "multicast-dns": "7.2.5",
+    "qrcode-generator": "2.0.4",
+    "remix": "^3.0.0",
+    "ws": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "latest",
+    "@types/ws": "8.18.2",
+    "typescript": "latest"
+  }
+}

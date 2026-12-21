@@ -1,0 +1,11 @@
+# Runs box/podman/tms-update.sh (copied to /usr/local/bin/tms-update); tms-update.timer starts it every minute.
+[Unit]
+Description=TMS: update when it's time
+After=tms.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/tms-update
+# Every minute: only what it says when it updates goes in the log, not systemd's starting and finished lines.
+SyslogLevel=notice
+LogLevelMax=notice

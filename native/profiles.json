@@ -1,0 +1,175 @@
+{
+  "about": "Device profiles: what each kind of device uses, as rules. The app detects facts once (os, arch, kind, display, gpu, game_window) and applies every rule whose match fits, in this order; a later rule wins over an earlier one. A match key missing means any; a list means any of them. Settings: retroarch.<key> is written into RetroArch's per-game config, mpv.<key> is for the video player (hwdec, vo, profile, direct_files), window.menu and screen.size_by pick how the app shows TMS's menu and sets the picture size; game.note is said on the game's page when it starts. force: true wins even over the user's own settings.",
+  "version": 5,
+  "rules": [
+    {
+      "id": "linux",
+      "why": "Linux: Vulkan draws, PipeWire plays the sound (the box's setup).",
+      "match": {
+        "os": "linux"
+      },
+      "set": {
+        "retroarch.video_driver": "vulkan",
+        "retroarch.audio_driver": "pipewire"
+      }
+    },
+    {
+      "id": "windows",
+      "why": "Windows: Direct3D 11 (smoother inside TMS's window and when resizing); Windows' own sound; borderless full screen so TMS's window can come in front; no RetroArch menu bar (TMS has the menu).",
+      "match": {
+        "os": "windows"
+      },
+      "set": {
+        "retroarch.video_driver": "d3d11",
+        "retroarch.audio_driver": "wasapi",
+        "retroarch.video_windowed_fullscreen": "true",
+        "retroarch.ui_menubar_enable": "false"
+      }
+    },
+    {
+      "id": "tv-full-screen",
+      "why": "The TV box: games fill the screen.",
+      "match": {
+        "kind": "box"
+      },
+      "set": {
+        "retroarch.video_fullscreen": "true"
+      }
+    },
+    {
+      "id": "computer-window",
+      "why": "On a computer games start in a window; F or the window's own button makes it full screen.",
+      "match": {
+        "kind": "computer"
+      },
+      "set": {
+        "retroarch.video_fullscreen": "false"
+      }
+    },
+    {
+      "id": "windows-n64-gl",
+      "why": "N64's emulator (GLideN64) needs OpenGL; Direct3D doesn't run it.",
+      "match": {
+        "os": "windows",
+        "core": "mupen64plus_next"
+      },
+      "set": {
+        "retroarch.video_driver": "gl"
+      }
+    },
+    {
+      "id": "ps1-gl",
+      "why": "PlayStation (pcsx_rearmed) showed only black with Vulkan on an x86_64 box. Not on the Pi: our ARM RetroArch crashes starting OpenGL for it, and Vulkan plays.",
+      "match": {
+        "core": "pcsx_rearmed",
+        "arch": "x86_64"
+      },
+      "set": {
+        "retroarch.video_driver": "gl"
+      }
+    },
+    {
+      "id": "ps2-slow-arm",
+      "why": "PlayStation 2 on ARM boxes (the Pi 4): it starts and plays, but slowly (a game took about two minutes to reach its intro). Offered anyway, with a word.",
+      "match": {
+        "arch": "aarch64",
+        "core": "pcsx2"
+      },
+      "set": {
+        "game.note": "PS2 games are likely to be slow on this device. Lighter games may play."
+      }
+    },
+    {
+      "id": "windows-inside-no-full-screen-key",
+      "why": "Windows, game inside TMS's window: RetroArch's own full screen would leave TMS's window.",
+      "match": {
+        "os": "windows",
+        "game_window": "inside"
+      },
+      "set": {
+        "retroarch.input_toggle_fullscreen": "nul"
+      }
+    },
+    {
+      "id": "mpv-linux",
+      "why": "The TV box's video player: Intel's hardware decoding (VA-API), through TMS's HLS lists.",
+      "match": {
+        "os": "linux"
+      },
+      "set": {
+        "mpv.hwdec": "vaapi",
+        "mpv.direct_files": "false"
+      }
+    },
+    {
+      "id": "mpv-linux-arm",
+      "why": "The Pi: its own decoding (V4L2/DRM, not VA-API). Shown without copying (drm) it was blue or purple: Mesa can't take the decoder's tiled frames, and cage lacks what dmabuf-wayland needs; copied (drm-copy) with the old drawing (gpu) it dropped half the frames of 1080p HEVC; drm-copy with gpu-next and mpv's fast profile dropped 3 in 20 s. Its FFmpeg 7.1 can't seek in TMS's HLS lists (resume failed), so mpv gets the files themselves. 10-bit video (HDR films) it draws at about 19 frames a second, so it plays an SDR copy when there is one (prefer_sdr).",
+      "match": {
+        "os": "linux",
+        "arch": "aarch64"
+      },
+      "set": {
+        "mpv.hwdec": "drm-copy",
+        "mpv.vo": "gpu-next",
+        "mpv.profile": "fast",
+        "mpv.direct_files": "true",
+        "mpv.prefer_sdr": "true"
+      }
+    },
+    {
+      "id": "window-gamescope",
+      "why": "gamescope shows the window mapped last: windows are mapped again (X11) to come in front.",
+      "match": {
+        "display": "gamescope"
+      },
+      "set": {
+        "window.menu": "gamescope-x11",
+        "screen.size_by": "gamescope"
+      }
+    },
+    {
+      "id": "window-cage",
+      "why": "cage (the Pi) shows the newest window and can't raise one: TMS's window is hidden and shown again; the picture size is set with wlr-randr.",
+      "match": {
+        "display": "cage"
+      },
+      "set": {
+        "window.menu": "cage",
+        "screen.size_by": "wlr-randr"
+      }
+    },
+    {
+      "id": "window-desktop",
+      "why": "A normal desktop: the window manager decides; the app asks for focus.",
+      "match": {
+        "display": "desktop"
+      },
+      "set": {
+        "window.menu": "desktop",
+        "screen.size_by": "none"
+      }
+    },
+    {
+      "id": "window-windows",
+      "why": "Windows: the game in a window of its own, brought to the front by the app.",
+      "match": {
+        "display": "windows"
+      },
+      "set": {
+        "window.menu": "windows-separate",
+        "screen.size_by": "none"
+      }
+    },
+    {
+      "id": "window-windows-inside",
+      "why": "Windows, the game inside TMS's window (an experiment kept as a setting).",
+      "match": {
+        "display": "windows",
+        "game_window": "inside"
+      },
+      "set": {
+        "window.menu": "windows-embedded"
+      }
+    }
+  ]
+}

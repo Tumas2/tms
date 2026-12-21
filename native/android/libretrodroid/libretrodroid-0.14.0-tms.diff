@@ -1,0 +1,101 @@
+diff --git a/libretrodroid/src/main/cpp/environment.cpp b/libretrodroid/src/main/cpp/environment.cpp
+index 941de81..9e53d3a 100644
+--- a/libretrodroid/src/main/cpp/environment.cpp
++++ b/libretrodroid/src/main/cpp/environment.cpp
+@@ -322,6 +322,12 @@ bool Environment::handle_callback_environment(unsigned cmd, void *data) {
+             LOGD("Called RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE");
+             return false;
+ 
++        case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
++            // TMS: Input answers RETRO_DEVICE_ID_JOYPAD_MASK
++            LOGD("Called RETRO_ENVIRONMENT_GET_INPUT_BITMASKS");
++            if (data) *((bool*) data) = true;
++            return true;
++
+         case RETRO_ENVIRONMENT_GET_LANGUAGE:
+             LOGD("Called RETRO_ENVIRONMENT_GET_LANGUAGE");
+             *((unsigned*) data) = language;
+diff --git a/libretrodroid/src/main/cpp/input.cpp b/libretrodroid/src/main/cpp/input.cpp
+index f52cec7..a92c360 100644
+--- a/libretrodroid/src/main/cpp/input.cpp
++++ b/libretrodroid/src/main/cpp/input.cpp
+@@ -72,6 +72,14 @@ int16_t Input::getInputState(unsigned port, unsigned device, unsigned index, uns
+                     );
+                     return axis || buttons;
+                 }
++                case RETRO_DEVICE_ID_JOYPAD_MASK: {
++                    // TMS: every button at once (RETRO_ENVIRONMENT_GET_INPUT_BITMASKS); LRPS2 reads only this
++                    uint16_t mask = 0;
++                    for (unsigned button = 0; button <= RETRO_DEVICE_ID_JOYPAD_R3; button++) {
++                        if (getInputState(port, device, index, button)) mask |= (1 << button);
++                    }
++                    return (int16_t) mask;
++                }
+                 default:
+                     return anyPressed(port, id);
+             }
+diff --git a/libretrodroid/src/main/cpp/libretrodroid.cpp b/libretrodroid/src/main/cpp/libretrodroid.cpp
+index 60640c4..165a2b1 100644
+--- a/libretrodroid/src/main/cpp/libretrodroid.cpp
++++ b/libretrodroid/src/main/cpp/libretrodroid.cpp
+@@ -16,6 +16,10 @@
+  */
+ 
+ #include <jni.h>
++#include <cinttypes>
++#include <cstdio>
++#include <sys/mman.h>
++#include <unistd.h>
+ 
+ #include <EGL/egl.h>
+ 
+@@ -144,10 +148,48 @@ void LibretroDroid::setControllerType(unsigned int port, unsigned int type) {
+     core->retro_set_controller_port_device(port, type);
+ }
+ 
++// TMS: the read-only pages in [start, end), from /proc/self/maps
++static std::vector<std::pair<uintptr_t, uintptr_t>> readOnlyPages(uintptr_t start, uintptr_t end) {
++    std::vector<std::pair<uintptr_t, uintptr_t>> pages;
++    FILE* maps = fopen("/proc/self/maps", "r");
++    if (maps == nullptr) return pages;
++    char line[512];
++    while (fgets(line, sizeof(line), maps) != nullptr) {
++        uintptr_t low, high;
++        char perms[5] = {0};
++        if (sscanf(line, "%" SCNxPTR "-%" SCNxPTR " %4s", &low, &high, perms) != 3) continue;
++        if (high <= start || low >= end || perms[0] != 'r' || perms[1] != '-') continue;
++        pages.emplace_back(std::max(low, start), std::min(high, end));
++    }
++    fclose(maps);
++    return pages;
++}
++
+ bool LibretroDroid::unserializeState(int8_t *data, size_t size) {
+     std::lock_guard<std::mutex> lock(coreLock);
+ 
+-    return core->retro_unserialize(data, size);
++    // TMS: a core may keep pages of its RAM read-only, with a fault handler for its own threads
++    // only: LRPS2 on arm64 protects the pages it compiled code from, and its reset doesn't lift
++    // that, so writing a state into them from here crashed. The protection comes off for the load
++    // and goes back on after, as the core's own records still have it.
++    const uintptr_t page = (uintptr_t) getpagesize();
++    auto ram = (uintptr_t) core->retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
++    size_t ramSize = core->retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
++    std::vector<std::pair<uintptr_t, uintptr_t>> readOnly;
++    if (ram != 0 && ramSize > 0) {
++        readOnly = readOnlyPages(ram & ~(page - 1), (ram + ramSize + page - 1) & ~(page - 1));
++    }
++    for (auto& range : readOnly) {
++        mprotect((void*) range.first, range.second - range.first, PROT_READ | PROT_WRITE);
++    }
++    if (!readOnly.empty()) LOGI("Opened %zu read-only ranges of the core's RAM for the state", readOnly.size());
++
++    bool result = core->retro_unserialize(data, size);
++
++    for (auto& range : readOnly) {
++        mprotect((void*) range.first, range.second - range.first, PROT_READ);
++    }
++    return result;
+ }
+ 
+ JNIEXPORT jboolean JNICALL LibretroDroid::unserializeSRAM(int8_t* data, size_t size) {

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-downloads-kept"
+description = "Enables the downloads_kept command without any pre-configured scope."
+commands.allow = ["downloads_kept"]
+
+[[permission]]
+identifier = "deny-downloads-kept"
+description = "Denies the downloads_kept command without any pre-configured scope."
+commands.deny = ["downloads_kept"]

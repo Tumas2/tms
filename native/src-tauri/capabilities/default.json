@@ -1,0 +1,36 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The app's own start page. Server and offline pages get the download commands at runtime (lib.rs, grant).",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "allow-discover",
+    "allow-server-connected",
+    "allow-offline-open",
+    "allow-sync-now",
+    "allow-downloads-list",
+    "allow-downloads-start",
+    "allow-downloads-stop",
+    "allow-downloads-remove",
+    "allow-downloads-storage",
+    "allow-games-can-play",
+    "allow-games-play",
+    "allow-games-stop",
+    "allow-games-menu",
+    "allow-games-command",
+    "allow-games-offline",
+    "allow-games-emulator-id",
+    "allow-games-state-save",
+    "allow-games-state-load",
+    "allow-games-download",
+    "allow-games-list",
+    "allow-games-remove",
+    "allow-audio",
+    "allow-box-call",
+    "allow-app-settings",
+    "allow-profile-info"
+  ]
+}

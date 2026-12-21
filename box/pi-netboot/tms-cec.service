@@ -1,0 +1,12 @@
+# The TV's remote over HDMI-CEC (tms-cec.sh). Copy to /etc/systemd/system and tms-cec.sh to /usr/local/bin/tms-cec.
+[Unit]
+Description=TMS: the TV remote over HDMI-CEC
+After=systemd-udev-settle.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/tms-cec
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

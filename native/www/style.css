@@ -1,0 +1,97 @@
+/* Plain and readable: big text, few words */
+:root {
+  --bg: #16171a;
+  --panel: #24262b;
+  --text: #f2f2f3;
+  --muted: #a3a6ad;
+  --accent: #ef4136;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 22px/1.4 system-ui, sans-serif;
+}
+
+main {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem;
+}
+
+h1 {
+  font-size: 1.6rem;
+  line-height: 1.2;
+  margin: 0 0 1rem;
+}
+
+p { margin: 0 0 1rem; }
+
+.muted { color: var(--muted); }
+
+.list, .actions {
+  display: grid;
+  gap: .75rem;
+  margin: 0 0 1.5rem;
+}
+
+button {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 0;
+  border-radius: .75rem;
+  padding: .9rem 1.1rem;
+  width: 100%;
+}
+
+button.primary {
+  background: var(--accent);
+  font-weight: 600;
+}
+
+button.server { text-align: left; }
+
+button:disabled { opacity: .6; }
+
+.server strong { display: block; }
+.server span { color: var(--muted); font-size: .85em; }
+.server .update { display: block; color: #ff8a80; }
+
+label { display: block; margin: 0 0 .5rem; }
+
+input {
+  font: inherit;
+  width: 100%;
+  color: var(--text);
+  background: var(--panel);
+  border: 2px solid transparent;
+  border-radius: .75rem;
+  padding: .8rem 1rem;
+  margin: 0 0 .75rem;
+}
+
+input:focus { outline: none; border-color: var(--muted); }
+
+.error { color: #ff8a80; }
+
+/* The TV box: the choice the remote or controller is on */
+button:focus-visible, button:focus { outline: 3px solid var(--text); outline-offset: 2px; }
+
+/* Setup on the TV box: welcome, Wi-Fi and the on-screen keyboard */
+main.wide { max-width: 44rem; }
+.center { text-align: center; }
+.small { font-size: .8rem; }
+.step { margin: 0 0 .25rem; font-size: .8rem; font-weight: 600; }
+.actions.row { grid-template-columns: 1fr 1fr; }
+.welcome-mark {
+  width: 4rem; height: 4rem; margin: 2rem auto 1.25rem; border-radius: 1rem;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--accent); font-size: 1.8rem; font-weight: 800;
+}
+.keys { display: grid; grid-template-columns: repeat(10, 1fr); gap: .4rem; margin: 0 0 1rem; }
+.keys .key { padding: .6rem 0; border-radius: .5rem; font-size: .9rem; font-weight: 600; }
+.keys .key.blank { visibility: hidden; }

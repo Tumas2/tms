@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-games-emulator-id"
+description = "Enables the games_emulator_id command without any pre-configured scope."
+commands.allow = ["games_emulator_id"]
+
+[[permission]]
+identifier = "deny-games-emulator-id"
+description = "Denies the games_emulator_id command without any pre-configured scope."
+commands.deny = ["games_emulator_id"]

@@ -1,0 +1,34 @@
+# TMS on the TMS box with Podman instead of Docker: a Quadlet unit. Copied to
+# /etc/containers/systemd/tms.container by box/podman/setup.sh; systemd makes tms.service from it, which starts TMS
+# with the box. No daemon runs besides TMS itself (Docker's dockerd and containerd took about 155 MB).
+[Unit]
+Description=TMS
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image=ghcr.io/tumas2/tms:latest
+ContainerName=tms
+# The box's network, so TMS can announce itself to the apps on the network.
+Network=host
+SecurityLabelDisable=true
+Environment=PORT=4100 TMS_ANNOUNCE=1
+# The box's time zone (set in setup), so nightly backups and updates happen at night there.
+Volume=/etc/localtime:/etc/localtime:ro
+# Hardware video: the graphics and the Pi 4's H.264 encoder (setup.sh leaves out what the box hasn't got).
+AddDevice=/dev/dri
+AddDevice=/dev/video11
+# TMS's data (database, pictures), the memory card's media, USB drives (rslave: drives plugged in later show up too),
+# and backups. rbind: drives mounted already come along too (Podman leaves them out otherwise).
+Volume=/home/tms/tms/data:/data
+Volume=/srv/media:/srv/media
+Volume=/media:/media:rbind,rslave
+Volume=/srv/backups/tms:/srv/backups/tms
+
+[Service]
+Restart=always
+# The first start may pull the image.
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,72 @@
+# TMS, a home media server.
+#
+# Put this file in a folder of its own (for example ~/tms), change the lines marked "CHANGE",
+# then run this in that folder:   docker compose up -d
+# TMS is then at http://<this computer's address>:4100. It starts by itself with the computer,
+# and the updater keeps it up to date every night (pick the time in TMS: Manage › Updates).
+
+services:
+  tms:
+    image: ghcr.io/tumas2/tms:latest
+    restart: unless-stopped
+    # The host's network, so TMS can announce itself to the apps on your network.
+    network_mode: host
+    # Lets TMS use the shared folders on systems with SELinux (Fedora and similar); no effect elsewhere.
+    security_opt:
+      - label=disable
+    environment:
+      PORT: "4100"
+      TMS_ANNOUNCE: "1"
+      # CHANGE: your time zone, so nightly backups and updates happen at night where you are.
+      TZ: Europe/Stockholm
+    # Hardware video encoding (Intel or AMD graphics). If /dev/dri doesn't exist on this computer,
+    # delete these two lines; TMS then encodes on the processor, more slowly.
+    devices:
+      - /dev/dri:/dev/dri
+      # Raspberry Pi 4: also remove the # from the next line (its H.264 chip, about 5 times faster than the processor).
+      # - /dev/video11:/dev/video11
+    volumes:
+      # TMS's own data: the database, images and the prepared copies of your videos.
+      # The prepared copies take room: about as much as the videos themselves.
+      - ./data:/data
+      # CHANGE: each media folder, with the same path on both sides, ending in :ro (read-only).
+      # In TMS (Manage › Libraries) you then type the same path.
+      # To let TMS delete files there (to its trash, by hand, after asking), leave out :ro and allow
+      # it for that folder in Manage › Libraries.
+      - /srv/media:/srv/media:ro
+      # The TMS box (a Raspberry Pi set up with box/pi-netboot/pi-setup.sh): instead of the line above, these two,
+      # so the first-run setup can make its folders (Movies, TV shows…) on the memory card or a USB drive. The box
+      # mounts USB drives under /media by itself; rslave lets drives plugged in later show up in TMS too.
+      # - /srv/media:/srv/media
+      # - /media:/media:rslave
+      # CHANGE: a folder for backups, ideally on a different drive, with the same path on both sides.
+      # In TMS (Manage › Backups) you then type the same path.
+      - /srv/backups/tms:/srv/backups/tms
+
+  # Every minute, asks TMS whether it's time to update. When it is, it downloads the newest TMS
+  # and restarts it with it (when there's nothing newer, nothing happens).
+  updater:
+    image: docker:cli
+    restart: unless-stopped
+    network_mode: host
+    security_opt:
+      - label=disable
+    # This folder, at the same path, so it can run "docker compose" on this file.
+    working_dir: ${PWD}
+    volumes:
+      - ${PWD}:${PWD}:ro
+      # Podman instead of Docker: use /run/user/<your user id>/podman/podman.sock on the left
+      # (and turn it on: systemctl --user enable --now podman.socket).
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      TMS_URL: http://localhost:4100
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        while true; do
+          if wget -qO- --post-data= "$$TMS_URL/api/update" 2>/dev/null | grep -q '"due":true'; then
+            echo "$$(date): updating TMS"
+            docker compose pull tms && docker compose up -d tms
+          fi
+          sleep 60
+        done

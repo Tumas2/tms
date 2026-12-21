@@ -1,0 +1,89 @@
+# TMS native app (Tauri v2)
+
+The app starts on its own page (`www/`). It finds the TMS server over mDNS (`_tms._tcp`), or the user types the address. Then it opens the server's pages and remembers the server for next time.
+
+- `www/app.js`: the start page (finding, choosing, "can't reach", going offline).
+- `src-tauri/src/`:
+  - `discovery.rs`: the `discover` command (mDNS).
+  - `downloads.rs`, `fetch.rs`, `store.rs`: "Download to phone". One folder per server under the app's data folder (layout at the top of `store.rs`). Files download in 8 MB ranges, so a dropped connection carries on where it stopped.
+  - `sync.rs`: while connected: progress saved away from home goes to the server, packs and the offline pages are fetched again.
+  - `local_server.rs`: away from home, serves the offline pages and the downloaded files on `127.0.0.1:47100` (another port if taken). Only the app gets in (a key per launch, kept in an HttpOnly cookie).
+  - `lib.rs`: the commands, `window.tmsApp` (`chooseServer`, `downloads`) on every page, which pages may call what, and other sites opening in the system browser.
+  - `games.rs`: `window.tmsApp.games` (Android), handed to `GamesPlugin.kt`.
+- `src-tauri/gen/android/.../`: `MainActivity.kt` (bars, multicast lock, Android 17 network permission), `DownloadService.kt` + `KeepAlivePlugin.kt` (a foreground service keeps downloads going with the screen off), `FullscreenChromeClient.kt` (the video player's full screen), `GameHost.kt` + `GamesPlugin.kt` (games in libretro emulators, LibretroDroid).
+
+Built on a Windows PC.
+
+## Needs
+- Rust (MSVC) with the Android targets: `rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android`
+- Node 24
+- Android Studio, with SDK Platform, Platform-Tools, Build-Tools, Command-line Tools and NDK
+- Env vars: `JAVA_HOME` (Android Studio's `jbr`), `ANDROID_HOME`, `NDK_HOME`
+
+See the Tauri v2 prerequisites page for details.
+
+## Setup
+```
+cd native
+npm install
+```
+
+## Android
+Build a debug APK:
+```
+npx tauri android build --debug --apk                    # all phone CPUs
+npx tauri android build --debug --apk --target x86_64    # emulator only, faster
+```
+The APK ends up in `src-tauri/gen/android/app/build/outputs/apk/universal/debug/`.
+
+Install and start it (emulator or a phone with USB debugging on):
+```
+adb install -r src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
+adb shell monkey -p se.tums.tms.debug -c android.intent.category.LAUNCHER 1
+```
+`adb` is in `%LOCALAPPDATA%\Android\Sdk\platform-tools`.
+
+`npx tauri android dev` also works, with hot reload of the Rust side.
+
+## Tests
+`cargo test -- --ignored --nocapture` in `src-tauri/` looks for a TMS server on the network (needs one running with `TMS_ANNOUNCE=1`).
+
+The emulator can't see mDNS on the LAN (it's behind NAT). Test finding the server on a real phone; typing the address works on the emulator.
+
+## Gotchas
+- Android's WebView applies a Range header again to whatever a custom protocol (`tauri://`, `tms://`) returns, so media can't be served that way. That's why the offline pages use a local HTTP server instead (found in the `spike/offline` branch).
+- The offline pages answer same-origin `fetch` themselves; the app's `/__app/*` calls keep the real `fetch` (see `local_server.rs`).
+- Never do anything that waits for the UI thread inside `on_navigation` (it runs on it): opening the browser there froze the app.
+- Runtime capabilities can't be removed; the commands also check who's calling (`require_trusted`).
+- Games: a game's surface (GLSurfaceView) shows through views drawn over it, whatever their order, so the game view is hidden while the page's menu shows.
+- LibretroDroid's native side crashes on key events for port -1 (a controller without a number), so GameHost never sends those.
+- Starting the foreground service and stopping it straight away crashes the app (ForegroundServiceDidNotStartInTimeException): `DownloadService.set` stops it 2 s later.
+- Android cuts a background app's network: anything that downloads with the screen off needs the foreground service (`DownloadService.set(owner, text)`, shared by downloads and games).
+- A download carried on with Range once came out with a byte out of place (cause not found): only packed games resume, and their checksums catch it.
+- Android's WebView doesn't do full screen or `screen.orientation.lock()` by itself: `FullscreenChromeClient.kt` does both.
+
+## Notes
+- Plain HTTP is allowed in all builds (`usesCleartextTraffic` in `src-tauri/gen/android/app/build.gradle.kts`). TMS runs on HTTP on the LAN at any address, so it can't be limited to one host.
+- The app keeps the page clear of the status bar, navigation bar and camera cutout by padding around the WebView (`MainActivity.kt`). Older Android WebViews report 0 for `env(safe-area-inset-*)`, so CSS alone isn't enough.
+- `src-tauri/gen/android` is generated by `tauri android init` but is committed, and it has local edits (the two notes above, plus the permissions in `AndroidManifest.xml`). Don't regenerate it without keeping them.
+
+## Testing
+- Debug builds are `se.tums.tms.debug`, release builds `se.tums.tms`. Separate apps, each with its own downloads, games and saves.
+- A slim debug APK (~21 MB instead of ~175 MB, same app, installs over it):
+  ```
+  rm -rf src-tauri/gen/android/app/build/outputs/apk src-tauri/gen/android/app/build/intermediates/apk
+  CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_STRIP=symbols CARGO_PROFILE_DEV_OPT_LEVEL=s npx tauri android build --debug --apk --target aarch64
+  ```
+- On a foldable phone, test folded and unfolded.
+- The emulator: start it with `%LOCALAPPDATA%\Android\Sdk\emulator\emulator.exe -avd <name>` (PowerShell `Start-Process`, so a closed pipe doesn't kill it). If its screen shows old frames or garbage after many game sessions, its graphics are broken: `adb emu kill` and start it with `-no-snapshot-load`. Big games (PS2) need an emulator with enough free space; PS2 isn't offered on x86_64.
+- `adb exec-in run-as ... sh -c "cat > file" < local` from Git Bash damaged a binary file (a 4 MB BIOS arrived short): use `adb push` to `/data/local/tmp` and `run-as ... cp` instead.
+- In Git Bash, put `MSYS_NO_PATHCONV=1` in front of commands with Android paths (`/data/...`), or Bash mangles them. Read the app's files with `adb shell run-as se.tums.tms.debug ...`.
+- Flight mode: `adb shell cmd connectivity airplane-mode enable` (and `disable`). Lock: `adb shell input keyevent KEYCODE_POWER`; wake: `KEYCODE_WAKEUP` then `adb shell wm dismiss-keyguard`.
+- **Driving the page** (debug builds have WebView devtools): `adb forward tcp:9333 localabstract:webview_devtools_remote_<pid>` (the pid from `adb shell pidof se.tums.tms.debug`; again after every app restart), then `node tools/eval.mjs "<JavaScript>"` (`DEVTOOLS_PORT=9334 node tools/eval.mjs ...` for a second target). Screenshots: `adb exec-out screencap -p > shot.png` from Git Bash (PowerShell's `>` breaks binary files).
+- **The desktop app on Windows:** `cargo build` in `src-tauri`, then start `target/debug/tms.exe` from PowerShell with `$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'` set first: `node tools/eval.mjs` then drives the page as on the emulator. Helpers in `tools/windows/`: `shot.ps1 <out.png>`, `key.ps1 <hex vk> [-Hold ms]`, `front.ps1`, `firewall-helper.ps1` (blocks this PC from TMS, for testing offline).
+- **Pretend controllers:** `adb shell input gamepad keyevent KEYCODE_BUTTON_A`, `... keycombination KEYCODE_BUTTON_SELECT KEYCODE_BUTTON_START`, held: `keycombination -t 1500 ...`. These have no controller number (port -1): LibretroDroid ignores them in the game, but the menu buttons work.
+- The emulator can't decode HEVC, and can't see the LAN's mDNS (type the address instead).
+- The emulator's storage fills up: `adb shell pm trim-caches 2G` and remove test games before installing.
+
+## Releases
+`.github/workflows/android.yml` builds a signed release APK when the `release` branch is pushed, as the `app-latest` GitHub release (`tms.apk`). The signing key is kept in GitHub secrets: without it the app can't be updated.

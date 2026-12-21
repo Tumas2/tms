@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-games-state-save"
+description = "Enables the games_state_save command without any pre-configured scope."
+commands.allow = ["games_state_save"]
+
+[[permission]]
+identifier = "deny-games-state-save"
+description = "Denies the games_state_save command without any pre-configured scope."
+commands.deny = ["games_state_save"]
