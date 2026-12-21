@@ -1,5 +1,5 @@
 <?php
-// Counts page views for tms.tums.se: totals per day only. No cookies, and nothing about a visitor is kept (no
+// Counts page views, visits and a few clicks for tms.tums.se: totals per day only. No cookies, and nothing about a visitor is kept (no
 // internet address, no full user agent). The pages call this through src/count.mjs. It always answers with nothing,
 // so it can't be used to read anything, and a problem here never shows to a visitor (see PHP's error log).
 // Setting it up: stats/README.md.
@@ -7,6 +7,7 @@
 const SITE = 'tms.tums.se';
 const MAX_VIEWS = 100000; // the most one row counts to in a day
 const MAX_SOURCES = 200; // the most different websites kept in a day
+const CLICKS = ['android', 'github', 'install']; // the links src/count.mjs reports
 
 http_response_code(204);
 header('Cache-Control: no-store');
@@ -29,6 +30,23 @@ if ($agent === '' || preg_match('~bot|crawl|spider|slurp|preview|headless|curl|w
     $device = 'phone';
 } else {
     $device = 'computer';
+}
+
+// What they use, from the browser's own description. (iPads mostly call themselves a Mac.)
+function system_name(string $agent): string
+{
+    foreach (['Android' => 'android', 'iPhone' => 'iphone|ipad', 'Windows' => 'windows', 'Mac' => 'macintosh', 'Linux' => 'linux|x11'] as $name => $pattern) {
+        if (preg_match("~$pattern~i", $agent)) {
+            return $name;
+        }
+    }
+    return 'other';
+}
+
+// The browser's first language, without the country: "sv-SE,sv;q=0.9" is "sv".
+function language(string $accepted): string
+{
+    return preg_match('~\A([a-z]{2})(?![a-z])~i', $accepted, $found) ? strtolower($found[1]) : 'other';
 }
 
 // The website they came from: its name only, never the full address. Null when there's none, or it's this site.
@@ -74,12 +92,31 @@ try {
     $day = (new DateTime('now', new DateTimeZone('Europe/Stockholm')))->format('Y-m-d');
 
     // Values are only ever sent apart from the SQL (prepared statements).
+    $add = function (string $kind, string $name) use ($db, $day) {
+        $db->prepare(
+            'INSERT INTO tms_totals (day, kind, name, total) VALUES (?, ?, ?, 1)
+             ON DUPLICATE KEY UPDATE total = LEAST(total + 1, ' . MAX_VIEWS . ')'
+        )->execute([$day, $kind, $name]);
+    };
+
+    // A click, not a page that opened.
+    if (isset($_POST['click'])) {
+        if ($device !== 'bot' && in_array($_POST['click'], CLICKS, true)) {
+            $add('click', $_POST['click']);
+        }
+        exit;
+    }
+
     $db->prepare(
         'INSERT INTO tms_views (day, page, device, views) VALUES (?, ?, ?, 1)
          ON DUPLICATE KEY UPDATE views = LEAST(views + 1, ' . MAX_VIEWS . ')'
     )->execute([$day, $page, $device]);
 
-    $source = $device === 'bot' ? null : source_site($_POST['from'] ?? '');
+    // The rest is counted once per visit, when it starts.
+    if ($device === 'bot' || ($_POST['visit'] ?? '') !== '1') {
+        exit;
+    }
+    $source = source_site($_POST['from'] ?? '');
     if ($source !== null) {
         $known = $db->prepare('SELECT COUNT(*), COALESCE(SUM(source = ?), 0) FROM tms_sources WHERE day = ?');
         $known->execute([$source, $day]);
@@ -91,6 +128,9 @@ try {
             )->execute([$day, $source]);
         }
     }
+    $add('visit', $page);
+    $add('system', system_name($agent));
+    $add('language', language($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''));
 } catch (Throwable $error) {
     error_log('TMS count: ' . $error->getMessage());
 }

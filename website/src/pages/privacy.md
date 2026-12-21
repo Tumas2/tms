@@ -46,14 +46,17 @@ These services have their own privacy policies.
 
 This website has no cookies and no ads, and its fonts come from the site itself.
 
-We count how often each page is opened, on our own server, without any outside service. What's kept is only a total for
+We count visits on our own server, without any outside service, to see what to improve. What's kept is only totals for
 each day:
 
-- the page, and whether it was opened on a phone, on a computer or by a bot,
-- the name of the website people came from, like `github.com`, but not which page there.
+- how often each page is opened, on a phone, on a computer or by a bot,
+- how many visits there are, and which page they start on,
+- the website visits come from, like `github.com`, but not which page there,
+- the system (like Windows or Android) and the browser's language,
+- clicks on the Android app, GitHub and the install guide.
 
-We don't store your internet address or anything else about you, so the numbers can't be traced back to a person or show
-that two visits were by the same one. The code is
+Each is a total of its own. We don't save your internet address, give you an ID or save anything in your browser, so the
+numbers can't show who you are, or that two visits were by the same person. The code is
 [open for anyone to read](https://github.com/Tumas2/tms/blob/main/website/public/count.php).
 
 The site is hosted by one.com, which may keep ordinary server logs, as web hosts do.
