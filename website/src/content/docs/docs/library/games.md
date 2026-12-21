@@ -28,8 +28,6 @@ Details and covers come from IGDB. See [Online info and keys](/docs/library/onli
 | PlayStation 2 | No | Yes (not on x86 Android) |
 | Nintendo Switch | No | TMS box only |
 
-3DS, GameCube, Wii, Saturn, Dreamcast, PSP and PC games are recognised and listed, but don't play yet.
-
 - In the browser, games run in [EmulatorJS](https://emulatorjs.org).
 - The apps use real emulators: libretro cores, through LibretroDroid on Android and RetroArch on computers and the
   TMS box. Switch games play in Eden on the box.
