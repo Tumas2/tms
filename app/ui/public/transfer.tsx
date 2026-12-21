@@ -1,6 +1,9 @@
 import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
+import { EXPORT_COLOURS, EXPORT_SIZES, pickVersions, versionBytes } from './export-versions.ts'
+import type { ExportColour, ExportSize, FileBytes, FileVersions } from './export-versions.ts'
+
 
 // Manage › Export and Manage › Import.
 
@@ -10,13 +13,19 @@ export function formatSize(bytes: number): string {
   return `${Math.max(bytes > 0 ? 1 : 0, Math.round(bytes / 1e6))} MB`
 }
 
+export interface ExportItemInfo {
+  id: string
+  files: { v: FileVersions; b: FileBytes }[]
+}
+
 export interface ExportRow {
   // A movie's item id, or a show's collection id.
   id: string
   title: string
   sub: string
-  itemIds: string[]
-  sizes: { prepared: number; original: number; sdr: number }
+  items: ExportItemInfo[]
+  // A show's seasons (empty for a movie).
+  seasons: { id: string; label: string; number: number; itemIds: string[] }[]
 }
 
 type Videos = 'prepared' | 'originals' | 'both'
@@ -36,11 +45,6 @@ function percent(done: number, total: number): number {
   return total > 0 ? Math.min(100, Math.floor((done / total) * 100)) : 0
 }
 
-function rowBytes(row: ExportRow, videos: Videos, sdr: boolean): number {
-  let prepared = row.sizes.prepared + (sdr ? row.sizes.sdr : 0)
-  return videos === 'prepared' ? prepared : videos === 'originals' ? row.sizes.original : prepared + row.sizes.original
-}
-
 function minutesLeft(done: number, total: number, startedAt: number): string {
   let elapsed = (Date.now() - startedAt) / 1000
   if (done <= 0 || elapsed < 5) return ''
@@ -48,11 +52,27 @@ function minutesLeft(done: number, total: number, startedAt: number): string {
   return left <= 1 ? 'about a minute left' : `about ${left} minutes left`
 }
 
-const VIDEO_CHOICES: { value: Videos; label: string; note: string }[] = [
-  { value: 'prepared', label: 'Prepared copies', note: 'Ready to play at once. The smallest.' },
-  { value: 'originals', label: 'Originals', note: 'The other TMS prepares them its own way.' },
-  { value: 'both', label: 'Both', note: 'The most space; a backup too.' },
-]
+interface Choice {
+  sizes: ExportSize[]
+  colours: ExportColour[]
+  originals: boolean
+}
+
+// What one item comes to with this choice, and the ticked sizes it lacks.
+function itemCost(item: ExportItemInfo, choice: Choice): { bytes: number; missing: ExportSize[]; nothing: boolean } {
+  let bytes = 0
+  let missing = new Set<ExportSize>()
+  let taken = false
+  for (let file of item.files) {
+    let picked = pickVersions(file.v, choice.sizes, choice.colours.length ? choice.colours : ['hdr', 'sdr'])
+    bytes += versionBytes(file.b, picked.keys) + (choice.originals ? file.b.original : 0)
+    for (let size of picked.missing) missing.add(size)
+    if (picked.keys.length > 0 || (choice.originals && file.b.original > 0)) taken = true
+  }
+  return { bytes, missing: [...missing], nothing: !taken }
+}
+
+const SIZE_NAMES: Record<ExportSize, string> = { full: 'full', '1080p': '1080p', '720p': '720p' }
 
 export const ExportPicker = clientEntry(
   import.meta.url,
@@ -67,17 +87,20 @@ export const ExportPicker = clientEntry(
   ) {
     let tab: 'movies' | 'shows' = 'movies'
     let search = ''
+    // Picked: "m:<item id>" for a movie, "s:<season id>" for a season of a show.
     let picked = new Set<string>()
+    let open = new Set<string>()
     let lastIndex: number | null = null
-    let videos: Videos = 'prepared'
-    let sdr = true
+    let choice: Choice = { sizes: ['full'], colours: ['hdr', 'sdr'], originals: false }
     let drive = handle.props.drives[0]?.path ?? ''
     let job = handle.props.status
     let problem: string | null = null
     let starting = false
     let polling: ReturnType<typeof setTimeout> | null = null
 
-    let key = (kind: 'movies' | 'shows', row: ExportRow) => `${kind}:${row.id}`
+    let rowKeys = (kind: 'movies' | 'shows', row: ExportRow) => (kind === 'movies' ? [`m:${row.id}`] : row.seasons.map((season) => `s:${season.id}`))
+    let pickedItems = (kind: 'movies' | 'shows', row: ExportRow) =>
+      kind === 'movies' ? (picked.has(`m:${row.id}`) ? row.items : []) : row.items.filter((item) => row.seasons.some((season) => picked.has(`s:${season.id}`) && season.itemIds.includes(item.id)))
     let visible = () => {
       let words = search.trim().toLowerCase()
       return handle.props[tab].filter((row) => !words || row.title.toLowerCase().includes(words))
@@ -95,15 +118,19 @@ export const ExportPicker = clientEntry(
     handle.signal.addEventListener('abort', () => polling && clearTimeout(polling))
 
     async function start() {
-      let rows = [...handle.props.movies.map((r) => ['movies', r] as const), ...handle.props.shows.map((r) => ['shows', r] as const)]
-      let itemIds = rows.filter(([kind, row]) => picked.has(key(kind, row))).flatMap(([, row]) => row.itemIds)
+      let itemIds = [
+        ...handle.props.movies.flatMap((row) => pickedItems('movies', row)),
+        ...handle.props.shows.flatMap((row) => pickedItems('shows', row)),
+      ]
+        .filter((item) => !itemCost(item, choice).nothing)
+        .map((item) => item.id)
       starting = true
       problem = null
       handle.update()
       let response = await fetch('/api/export', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ itemIds, videos, sdr, drive }),
+        body: JSON.stringify({ itemIds, sizes: choice.sizes, colours: choice.colours, originals: choice.originals, drive }),
       }).catch(() => null)
       starting = false
       let answer = (await response?.json().catch(() => null)) as { error?: string } | null
@@ -117,13 +144,21 @@ export const ExportPicker = clientEntry(
       void poll()
     }
 
+    function setKeys(keys: string[], on: boolean) {
+      for (let key of keys) on ? picked.add(key) : picked.delete(key)
+    }
+
     function toggle(row: ExportRow, index: number, shift: boolean) {
       let rows = visible()
-      let on = !picked.has(key(tab, row))
+      let on = !rowKeys(tab, row).every((key) => picked.has(key))
       let range = shift && lastIndex !== null ? rows.slice(Math.min(lastIndex, index), Math.max(lastIndex, index) + 1) : [row]
-      for (let r of range) on ? picked.add(key(tab, r)) : picked.delete(key(tab, r))
+      for (let r of range) setKeys(rowKeys(tab, r), on)
       lastIndex = index
       handle.update()
+    }
+
+    function tick<T>(list: T[], value: T, on: boolean): T[] {
+      return on ? [...new Set([...list, value])] : list.filter((v) => v !== value)
     }
 
     return () => {
@@ -154,15 +189,29 @@ export const ExportPicker = clientEntry(
       }
 
       let rows = visible()
-      let all = [...handle.props.movies.map((r) => ['movies', r] as const), ...handle.props.shows.map((r) => ['shows', r] as const)]
-      let chosen = all.filter(([kind, row]) => picked.has(key(kind, row)))
-      let bytes = chosen.reduce((sum, [, row]) => sum + rowBytes(row, videos, sdr), 0)
+      let chosenMovies = handle.props.movies.flatMap((row) => pickedItems('movies', row))
+      let chosenEpisodes = handle.props.shows.flatMap((row) => pickedItems('shows', row))
+      let costs = [...chosenMovies, ...chosenEpisodes].map((item) => itemCost(item, choice))
+      let bytes = costs.reduce((sum, c) => sum + c.bytes, 0)
+      let skipped = costs.filter((c) => c.nothing).length
       let free = drives.find((d) => d.path === drive)?.free ?? 0
-      let movieCount = chosen.filter(([kind]) => kind === 'movies').length
-      let showCount = chosen.filter(([kind]) => kind === 'shows').length
-      let episodeCount = chosen.filter(([kind]) => kind === 'shows').reduce((sum, [, row]) => sum + row.itemIds.length, 0)
+      let showCount = handle.props.shows.filter((row) => pickedItems('shows', row).length > 0).length
       let there = new Set(onDrive[drive] ?? [])
-      let count = (kind: 'movies' | 'shows') => handle.props[kind].filter((row) => picked.has(key(kind, row))).length
+      let count = (kind: 'movies' | 'shows') => handle.props[kind].filter((row) => pickedItems(kind, row).length > 0).length
+      let nothingTicked = choice.sizes.length === 0 && !choice.originals
+      let warning = (items: ExportItemInfo[]) => {
+        let lacking = new Map<ExportSize, number>()
+        let none = 0
+        for (let item of items) {
+          let c = itemCost(item, choice)
+          if (c.nothing) none++
+          for (let size of c.missing) lacking.set(size, (lacking.get(size) ?? 0) + 1)
+        }
+        if (items.length === 1) return none ? 'nothing of what’s ticked: skipped' : [...lacking.keys()].map((size) => `no ${SIZE_NAMES[size]}`).join(', ')
+        let parts = [...lacking.entries()].map(([size, n]) => `${SIZE_NAMES[size]} missing for ${n}`)
+        if (none) parts.push(`${none} skipped`)
+        return parts.join(', ')
+      }
       return (
         <>
           {job?.status === 'done' && (
@@ -209,7 +258,7 @@ export const ExportPicker = clientEntry(
                 <button
                   type="button"
                   mix={on('click', () => {
-                    for (let row of rows) picked.add(key(tab, row))
+                    for (let row of rows) setKeys(rowKeys(tab, row), true)
                     handle.update()
                   })}
                 >
@@ -219,24 +268,34 @@ export const ExportPicker = clientEntry(
                   type="button"
                   class="quiet"
                   mix={on('click', () => {
-                    for (let row of rows) picked.delete(key(tab, row))
+                    for (let row of rows) setKeys(rowKeys(tab, row), false)
                     handle.update()
                   })}
                 >
                   Clear
                 </button>
               </div>
-              <p class="muted" style="margin: 0 0 8px; font-size: 14px">Shift-click picks everything between two.</p>
+              <p class="muted" style="margin: 0 0 8px; font-size: 14px">
+                Shift-click picks everything between two.{tab === 'shows' && ' Open a show to pick its seasons.'}
+              </p>
               <ul class="rows transfer-rows">
                 {rows.map((row, index) => {
-                  let on_ = picked.has(key(tab, row))
-                  let onIt = row.itemIds.every((id) => there.has(id))
+                  let keys = rowKeys(tab, row)
+                  let all = keys.every((key) => picked.has(key))
+                  let some = !all && keys.some((key) => picked.has(key))
+                  let items = pickedItems(tab, row)
+                  let shown = items.length ? items : row.items
+                  let size = shown.reduce((sum, item) => sum + itemCost(item, choice).bytes, 0)
+                  let warn = warning(shown)
+                  let onIt = row.items.every((item) => there.has(item.id))
+                  let isOpen = open.has(row.id)
                   return (
-                    <li key={row.id} class="row">
+                    <li key={row.id} class="row" style={row.items.every((item) => itemCost(item, choice).nothing) ? 'opacity: 0.55' : undefined}>
                       <label class="check-line" style="flex: 1; margin: 0">
                         <input
                           type="checkbox"
-                          checked={on_}
+                          checked={all}
+                          indeterminate={some}
                           mix={on('click', (event) => {
                             event.preventDefault()
                             toggle(row, index, (event as MouseEvent).shiftKey)
@@ -245,12 +304,58 @@ export const ExportPicker = clientEntry(
                         <span class="row-main">
                           <strong>{row.title}</strong>
                           <span class="muted">
+                            {tab === 'shows' && some ? `${row.seasons.filter((s) => picked.has(`s:${s.id}`)).length} of ${row.seasons.length} seasons · ` : ''}
                             {row.sub}
                             {onIt && ' · on the drive already'}
                           </span>
+                          {warn && <span class="muted" style="color: var(--warning, #f2b56b)">{warn}</span>}
                         </span>
                       </label>
-                      <span class="row-side">{formatSize(rowBytes(row, videos, sdr))}</span>
+                      <span class="row-side">
+                        {formatSize(size)}
+                        {tab === 'shows' && row.seasons.length > 1 && (
+                          <button
+                            type="button"
+                            class="quiet"
+                            aria-expanded={isOpen ? 'true' : 'false'}
+                            mix={on('click', () => {
+                              isOpen ? open.delete(row.id) : open.add(row.id)
+                              handle.update()
+                            })}
+                          >
+                            Seasons {isOpen ? '▴' : '▾'}
+                          </button>
+                        )}
+                      </span>
+                      {isOpen && (
+                        <ul class="transfer-seasons">
+                          {row.seasons.map((season) => {
+                            let seasonItems = row.items.filter((item) => season.itemIds.includes(item.id))
+                            let seasonWarn = warning(seasonItems)
+                            return (
+                              <li key={season.id}>
+                                <label class="check-line">
+                                  <input
+                                    type="checkbox"
+                                    checked={picked.has(`s:${season.id}`)}
+                                    mix={on('change', (event) => {
+                                      setKeys([`s:${season.id}`], (event.currentTarget as HTMLInputElement).checked)
+                                      handle.update()
+                                    })}
+                                  />
+                                  <span class="row-main">
+                                    <span>
+                                      {season.label} · {season.itemIds.length} {season.itemIds.length === 1 ? 'episode' : 'episodes'}
+                                    </span>
+                                    {seasonWarn && <span class="muted" style="color: var(--warning, #f2b56b)">{seasonWarn}</span>}
+                                  </span>
+                                </label>
+                                <span class="muted">{formatSize(seasonItems.reduce((sum, item) => sum + itemCost(item, choice).bytes, 0))}</span>
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      )}
                     </li>
                   )
                 })}
@@ -259,40 +364,53 @@ export const ExportPicker = clientEntry(
 
             <aside class="form-card transfer-side" aria-labelledby="export-how">
               <h2 id="export-how">2 · How</h2>
-              <h3>The videos</h3>
-              <div role="radiogroup" aria-label="The videos" class="transfer-choices">
-                {VIDEO_CHOICES.map((choice) => (
+              <h3>Sizes</h3>
+              <div class="choice-row">
+                {EXPORT_SIZES.map((size) => (
                   <label class="check-line">
                     <input
-                      type="radio"
-                      name="videos"
-                      checked={videos === choice.value}
-                      mix={on('change', () => {
-                        videos = choice.value
+                      type="checkbox"
+                      checked={choice.sizes.includes(size.value)}
+                      mix={on('change', (event) => {
+                        choice = { ...choice, sizes: tick(choice.sizes, size.value, (event.currentTarget as HTMLInputElement).checked) }
                         handle.update()
                       })}
                     />
-                    <span>
-                      <strong>{choice.label}</strong>
-                      <br />
-                      <span class="muted">{choice.note}</span>
-                    </span>
+                    {size.label}
                   </label>
                 ))}
               </div>
-              {videos !== 'originals' && (
-                <label class="check-line">
-                  <input
-                    type="checkbox"
-                    checked={sdr}
-                    mix={on('change', (event) => {
-                      sdr = (event.currentTarget as HTMLInputElement).checked
-                      handle.update()
-                    })}
-                  />
-                  SDR copies too, where there are some
-                </label>
-              )}
+              <h3>Colours</h3>
+              <div class="choice-row">
+                {EXPORT_COLOURS.map((colour) => (
+                  <label class="check-line">
+                    <input
+                      type="checkbox"
+                      checked={choice.colours.includes(colour.value)}
+                      mix={on('change', (event) => {
+                        choice = { ...choice, colours: tick(choice.colours, colour.value, (event.currentTarget as HTMLInputElement).checked) }
+                        handle.update()
+                      })}
+                    />
+                    {colour.label}
+                  </label>
+                ))}
+              </div>
+              <p class="muted" style="font-size: 14px">
+                Every ticked size that exists goes along. HDR ticked but a film only has SDR (or the other way round): it takes what's there. Nothing
+                is made now: a missing size is marked in the list.
+              </p>
+              <label class="check-line">
+                <input
+                  type="checkbox"
+                  checked={choice.originals}
+                  mix={on('change', (event) => {
+                    choice = { ...choice, originals: (event.currentTarget as HTMLInputElement).checked }
+                    handle.update()
+                  })}
+                />
+                The originals too
+              </label>
               <p class="muted" style="font-size: 14px">Info and pictures always go. Watch history, playlists and game saves: later.</p>
               <h3>To</h3>
               {drives.length === 0 ? (
@@ -314,18 +432,20 @@ export const ExportPicker = clientEntry(
               )}
               <p style="margin: 16px 0 4px; display: flex; justify-content: space-between; gap: 12px">
                 <span class="muted">
-                  {movieCount} {movieCount === 1 ? 'movie' : 'movies'}, {showCount} {showCount === 1 ? 'show' : 'shows'}
-                  {showCount > 0 && ` (${episodeCount} episodes)`}
+                  {chosenMovies.length} {chosenMovies.length === 1 ? 'movie' : 'movies'}, {showCount} {showCount === 1 ? 'show' : 'shows'}
+                  {showCount > 0 && ` (${chosenEpisodes.length} episodes)`}
+                  {skipped > 0 && `, ${skipped} skipped`}
                 </span>
                 <strong>{formatSize(bytes)}</strong>
               </p>
+              {nothingTicked && <p class="error">Tick a size, or the originals.</p>}
               {drive && bytes > 0 && (bytes < free ? <p class="muted" style="margin: 0">Fits, with {formatSize(free - bytes)} to spare.</p> : <p class="error">Doesn't fit: {formatSize(free)} free.</p>)}
               {problem && <p class="error">{problem}</p>}
               <button
                 type="button"
                 class="primary"
                 style="width: 100%; margin-top: 12px"
-                disabled={starting || chosen.length === 0 || !drive || bytes >= free}
+                disabled={starting || nothingTicked || costs.length === skipped || !drive || bytes >= free}
                 mix={on('click', () => void start())}
               >
                 {starting ? 'Starting…' : 'Export to the drive'}

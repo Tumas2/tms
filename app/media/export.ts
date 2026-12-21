@@ -8,8 +8,12 @@ import type { Database } from 'remix/data-table'
 import { loadExportRows } from '../data/export-rows.ts'
 import type { ExportRows } from '../data/export-rows.ts'
 import { loadServerInfo } from '../data/server-info.ts'
-import { libraries, mediaFiles, mediaItems } from '../data/tables.ts'
-import type { LibraryType, MediaFile } from '../data/tables.ts'
+import { libraries, mediaFiles, mediaItems, sdrVersions, smallVersions, tracks } from '../data/tables.ts'
+import type { LibraryType, MediaFile, Track } from '../data/tables.ts'
+import { mainVersion, pickVersions } from '../ui/public/export-versions.ts'
+import type { ExportColour, ExportSize, FileBytes, FileVersions, VersionKey } from '../ui/public/export-versions.ts'
+import { FULL_HD_BOX, preparedHeight, SDR_FOLDER, sizeInside, SMALL_BOX, SMALL_FOLDER } from '../data/video-size.ts'
+import { isHdr } from './process.ts'
 import { ulid } from '../data/ulid.ts'
 import { imagesDir } from './images.ts'
 import { PREPARED_FOLDER } from './prepared-place.ts'
@@ -93,28 +97,64 @@ function sizeOf(file: string): number {
   }
 }
 
-// What one file brings: [from, to inside the export] pairs.
-function fileCopies(file: MediaFile, root: string, folder: string, videos: ExportVideos, sdr: boolean): [string, string][] {
-  let copies: [string, string][] = []
-  if (videos !== 'prepared') copies.push([path.join(root, file.relative_path), path.join(folder, file.relative_path)])
-  if (videos !== 'originals' && file.output_dir) {
-    let to = path.join(folder, PREPARED_FOLDER, file.id)
-    for (let name of filesIn(file.output_dir)) copies.push([path.join(file.output_dir, name), path.join(to, name)])
-    if (sdr) for (let name of filesIn(path.join(file.output_dir, 'sdr'))) copies.push([path.join(file.output_dir, 'sdr', name), path.join(to, 'sdr', name)])
+// What each file has: its versions (for picking) and their sizes.
+export async function versionInfo(db: Database, files: MediaFile[]): Promise<Map<string, { v: FileVersions; b: FileBytes }>> {
+  let libs = new Map((await db.findMany(libraries)).map((library) => [library.id, library]))
+  let small = new Set((await db.findMany(smallVersions, { where: { status: 'done' } })).map((row) => row.file_id))
+  let sdr = new Set((await db.findMany(sdrVersions, { where: { status: 'done' } })).map((row) => row.file_id))
+  let videos = new Map<string, Track>()
+  if (files.length) {
+    for (let track of await db.findMany(tracks, { where: inList(tracks.file_id, files.map((file) => file.id)) })) {
+      if (track.kind === 'video' && track.selected) videos.set(track.file_id, track)
+    }
   }
-  return copies
+  let folderBytes = (dir: string) => filesIn(dir).reduce((sum, name) => sum + sizeOf(path.join(dir, name)), 0)
+  let info = new Map<string, { v: FileVersions; b: FileBytes }>()
+  for (let file of files) {
+    let video = videos.get(file.id)
+    let prepared = file.process_status === 'done' && Boolean(file.output_dir)
+    let hdr = Boolean(video && isHdr(video) && libs.get(file.library_id)?.colours !== 'sdr')
+    let height = file.output_height ?? (video ? preparedHeight(video, false) : null)
+    let dir = file.output_dir ?? ''
+    info.set(file.id, {
+      v: {
+        full: prepared ? { height, hdr } : null,
+        p720: prepared && small.has(file.id) ? { hdr } : null,
+        sdr: prepared && sdr.has(file.id),
+      },
+      b: {
+        full: prepared ? folderBytes(dir) : 0,
+        p720: prepared ? folderBytes(path.join(dir, SMALL_FOLDER)) : 0,
+        sdr: prepared ? folderBytes(path.join(dir, SDR_FOLDER)) : 0,
+        original: file.status === 'ok' ? Number(file.size ?? 0) : 0,
+      },
+    })
+  }
+  return info
 }
 
-// How big each item comes out, for Manage › Export: { itemId: bytes }.
-export async function exportSizes(db: Database, itemIds: string[], videos: ExportVideos, sdr: boolean): Promise<Record<string, number>> {
-  let sizes: Record<string, number> = {}
-  if (itemIds.length === 0) return sizes
-  let roots = new Map((await db.findMany(libraries)).map((library) => [library.id, library.root_path]))
-  for (let file of await db.findMany(mediaFiles, { where: inList(mediaFiles.item_id, itemIds) })) {
-    let bytes = fileCopies(file, roots.get(file.library_id) ?? '', '', videos, sdr).reduce((sum, [from]) => sum + sizeOf(from), 0)
-    sizes[file.item_id] = (sizes[file.item_id] ?? 0) + bytes
+const VERSION_FOLDER: Record<VersionKey, string> = { full: '', '720p': SMALL_FOLDER, sdr: SDR_FOLDER }
+
+// What one file brings: [from, to inside the export] pairs. The main version goes at the top of its prepared folder
+// (the full one, else the biggest taken), the others in their own folders, as on the server; subtitles always.
+function fileCopies(file: MediaFile, root: string, folder: string, originals: boolean, keys: VersionKey[]): [string, string][] {
+  let copies: [string, string][] = []
+  if (originals) copies.push([path.join(root, file.relative_path), path.join(folder, file.relative_path)])
+  let main = mainVersion(keys)
+  if (main && file.output_dir) {
+    let to = path.join(folder, PREPARED_FOLDER, file.id)
+    for (let key of keys) {
+      let from = path.join(file.output_dir, VERSION_FOLDER[key])
+      let into = key === main ? to : path.join(to, VERSION_FOLDER[key])
+      for (let name of filesIn(from)) {
+        if (key === 'full' || !name.endsWith('.vtt')) copies.push([path.join(from, name), path.join(into, name)])
+      }
+    }
+    if (main !== 'full') {
+      for (let name of filesIn(file.output_dir).filter((n) => n.endsWith('.vtt') || n.endsWith('.ass'))) copies.push([path.join(file.output_dir, name), path.join(to, name)])
+    }
   }
-  return sizes
+  return copies
 }
 
 function exportName(server: string, at: Date): string {
@@ -136,18 +176,30 @@ async function copyFile(from: string, to: string, signal: AbortSignal, onBytes: 
 }
 
 // Starts copying to `drive` (a folder from Manage › Export's list). One export at a time.
-export async function startExport(db: Database, request: { itemIds: string[]; videos: ExportVideos; sdr: boolean; drive: string }): Promise<ExportJob> {
+export interface ExportRequest {
+  itemIds: string[]
+  // The prepared versions to take (none: no prepared versions), and the originals or not.
+  sizes: ExportSize[]
+  colours: ExportColour[]
+  originals: boolean
+  drive: string
+}
+
+export async function startExport(db: Database, request: ExportRequest): Promise<ExportJob> {
   if (job?.status === 'copying') throw new Error('An export is running already.')
   let items = request.itemIds.length ? await db.findMany(mediaItems, { where: inList(mediaItems.id, request.itemIds) }) : []
   let files = items.length ? await db.findMany(mediaFiles, { where: inList(mediaFiles.item_id, items.map((item) => item.id)) }) : []
   let libs = new Map((await db.findMany(libraries)).map((library) => [library.id, library]))
-  // Only movies and episodes, prepared ones when the prepared versions go.
+  let colours = request.colours.length > 0 ? request.colours : (['hdr', 'sdr'] as ExportColour[])
+  let info = await versionInfo(db, files)
+  let keysOf = (file: MediaFile) => (info.get(file.id) ? pickVersions(info.get(file.id)!.v, request.sizes, colours).keys : [])
+  // Only movies and episodes, with something to take.
   let wanted = items.filter((item) => {
     if (item.type !== 'movie' && item.type !== 'episode') return false
     let mine = files.filter((file) => file.item_id === item.id)
-    return mine.length > 0 && mine.every((file) => KIND_FOLDERS[libs.get(file.library_id)?.type ?? 'movies']) && (request.videos === 'originals' || mine.some((file) => file.process_status === 'done'))
+    return mine.length > 0 && mine.every((file) => KIND_FOLDERS[libs.get(file.library_id)?.type ?? 'movies']) && (request.originals || mine.some((file) => keysOf(file).length > 0))
   })
-  if (wanted.length === 0) throw new Error('Nothing to export: pick prepared movies or episodes.')
+  if (wanted.length === 0) throw new Error('Nothing to export: none of these has the versions picked.')
 
   let server = await loadServerInfo(db)
   let folder = path.join(request.drive, EXPORT_FOLDER, exportName(server.name, new Date()))
@@ -158,12 +210,36 @@ export async function startExport(db: Database, request: { itemIds: string[]; vi
     for (let file of files.filter((f) => f.item_id === item.id)) {
       let library = libs.get(file.library_id)
       kind = library?.type ?? 'movies'
-      copies.push(...fileCopies(file, library?.root_path ?? '', path.join(folder, KIND_FOLDERS[kind]!), request.videos, request.sdr))
+      copies.push(...fileCopies(file, library?.root_path ?? '', path.join(folder, KIND_FOLDERS[kind]!), request.originals, keysOf(file)))
     }
     let bytes = copies.reduce((sum, [from]) => sum + sizeOf(from), 0)
     plan.push({ item: { id: item.id, type: item.type as ExportItem['type'], title: item.title, kind, bytes }, copies })
   }
   let rows = await loadExportRows(db, wanted.map((item) => item.id))
+  // A file whose main version on the other TMS isn't the full one: its rows say what it is now (size, colours), so the
+  // other TMS labels it right; SDR copies and 720p copies that come along are written as made there.
+  for (let row of rows.media_file ?? []) {
+    let file = files.find((f) => f.id === row.id)
+    let main = file ? mainVersion(keysOf(file)) : null
+    if (!file || !main || main === 'full') continue
+    let v = info.get(file.id)!.v
+    let video = (rows.track ?? []).find((t) => t.file_id === file.id && t.kind === 'video' && t.selected) as unknown as Track | undefined
+    let box = main === '720p' ? SMALL_BOX : FULL_HD_BOX
+    let size = video ? sizeInside(video, box) : null
+    row.output_height = size?.height ?? (main === '720p' ? 720 : Math.min(v.full?.height ?? 1080, 1080))
+    let sdr = main === 'sdr' || !v.full?.hdr
+    if (video) {
+      let details = JSON.parse(String((video as { details?: unknown }).details ?? '{}')) as Record<string, unknown>
+      if (size) Object.assign(details, size)
+      if (sdr) Object.assign(details, { pix_fmt: 'yuv420p', color_transfer: 'bt709' })
+      ;(video as unknown as Record<string, unknown>).details = JSON.stringify(details)
+    }
+  }
+  rows.sdr_version = (rows.sdr_version ?? []).filter((row) => {
+    let file = files.find((f) => f.id === row.file_id)
+    let keys = file ? keysOf(file) : []
+    return keys.includes('sdr') && mainVersion(keys) !== 'sdr'
+  })
   let imageCopies: [string, string][] = (rows.image ?? []).flatMap((image) => filesIn(path.join(imagesDir, String(image.id))).map((name): [string, string] => [path.join(imagesDir, String(image.id), name), path.join(folder, IMAGES, String(image.id), name)]))
 
   let total = plan.reduce((sum, step) => sum + step.item.bytes, 0) + imageCopies.reduce((sum, [from]) => sum + sizeOf(from), 0)
@@ -200,8 +276,8 @@ export async function startExport(db: Database, request: { itemIds: string[]; vi
         id,
         server: { id: server.id, name: server.name },
         createdAt: Date.now(),
-        videos: request.videos,
-        sdr: request.sdr,
+        videos: request.originals ? (request.sizes.length ? 'both' : 'originals') : 'prepared',
+        sdr: request.sizes.length > 0 && colours.includes('sdr'),
         items: plan.map((step) => step.item),
         rows,
       }

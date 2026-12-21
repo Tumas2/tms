@@ -451,6 +451,8 @@ body:has(.player) { --player-space: 80px; }
 .transfer-side select { width: 100%; }
 .transfer-choices { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
 .transfer-rows .row { min-height: 52px; }
+.transfer-seasons { flex-basis: 100%; list-style: none; margin: 4px 0 0 34px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.transfer-seasons li { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .transfer-grid .check-line { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
 .transfer-grid .check-line input { margin-top: 4px; flex: none; }
 @media (max-width: 900px) { .transfer-grid { grid-template-columns: 1fr; } .transfer-side { position: static; } }

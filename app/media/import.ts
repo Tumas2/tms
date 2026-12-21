@@ -24,6 +24,7 @@ import {
   people,
   sdrVersions,
   settings,
+  smallVersions,
   showAliases,
   tags,
   tracks,
@@ -440,8 +441,14 @@ async function addItem(db: Database, manifest: ExportManifest, ids: Ids, folder:
         output_dir: hasPrepared ? prepared : null,
       })
       for (let track of rows('track', (r) => r.file_id === file.id)) await create(tx, tracks, hasPrepared ? track : { ...track, output_path: null })
+      // The 720p and SDR copies that came along (as on the server, in the version's own folder).
+      let folderBytes = (dir: string) => (fs.existsSync(dir) ? listFiles(dir).reduce((sum, name) => sum + sizeOf(path.join(dir, name)), 0) : 0)
+      let now = Date.now()
+      if (hasPrepared && fs.existsSync(path.join(prepared, '720p', 'master.m3u8'))) {
+        await create(tx, smallVersions, { file_id: file.id, status: 'done', queued_at: now, done_at: now, size: folderBytes(path.join(prepared, '720p')), error: null, source: 'download' })
+      }
       if (hasPrepared && fs.existsSync(path.join(prepared, 'sdr', 'master.m3u8'))) {
-        for (let sdr of rows('sdr_version', (r) => r.file_id === file.id)) await create(tx, sdrVersions, sdr)
+        await create(tx, sdrVersions, { file_id: file.id, status: 'done', queued_at: now, done_at: now, size: folderBytes(path.join(prepared, 'sdr')), error: null })
       }
     }
   })
