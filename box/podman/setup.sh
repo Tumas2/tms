@@ -29,4 +29,11 @@ fi
 systemctl daemon-reload
 systemctl start tms.service
 systemctl enable --now tms-update.timer >/dev/null
+# The TV app on this box opens this TMS, also while it's still starting (it searched the network before, too early after a
+# start), until another is picked on its "This box" page.
+if [ ! -d /etc/systemd/system/tms-tv.service.d ]; then
+  install -d /etc/systemd/system/tms-tv.service.d
+  printf '[Service]\nEnvironment=TMS_DEFAULT_SERVER=http://localhost:4100\n' > /etc/systemd/system/tms-tv.service.d/own-tms.conf
+  systemctl daemon-reload
+fi
 echo "TMS runs with Podman: systemctl status tms"
