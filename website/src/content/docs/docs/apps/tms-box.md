@@ -16,9 +16,10 @@ mount by themselves.
 2. Start the Pi, log in, and get TMS's files:
    ```sh
    sudo apt install -y git
-   git clone https://github.com/Tumas2/tms
-   cd tms
+   git clone https://github.com/Tumas2/tms tms-setup
+   cd tms-setup
    ```
+   Keep the name `tms-setup`: TMS keeps its own data in a folder called `tms`.
 3. Install the TV app and everything it needs:
    ```sh
    sudo bash box/pi-netboot/pi-setup.sh
@@ -33,6 +34,8 @@ mount by themselves.
    ```sh
    sudo reboot
    ```
+
+When it all works, you can delete the `tms-setup` folder. Leave the `tms` folder alone: that's where TMS keeps its data.
 
 :::note
 The setup turns on Wi-Fi with Sweden as the country. If you live somewhere else, put your country's code in step 3, for
