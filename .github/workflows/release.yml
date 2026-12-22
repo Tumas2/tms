@@ -63,6 +63,9 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       # Not "latest" yet: that's the last step, once everything else is built.
       - uses: docker/build-push-action@v6
+        env:
+          # Its build record would be downloaded with the release's files.
+          DOCKER_BUILD_RECORD_UPLOAD: false
         with:
           context: .
           file: Containerfile
