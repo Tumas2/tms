@@ -207,16 +207,15 @@ export const AppSettingsPanel = clientEntry(import.meta.url, function AppSetting
   }
 })
 
-// Which TMS the box shows, and switching to another (the app's own server list, which finds
-// servers on the network or takes an address). The box finds its server itself, like the phone and
-// computer.
+// Which TMS the box or the desktop app shows, and switching to another (the app's own server list, which finds
+// servers on the network or takes an address).
 export const BoxServerPanel = clientEntry(import.meta.url, function BoxServerPanel(handle: Handle) {
   let name: string | null = null
   let choose: string | null = null
 
   if (typeof window !== 'undefined') {
     setTimeout(async () => {
-      choose = box() ? ((window as { tmsApp?: { chooseServer?: string } }).tmsApp?.chooseServer ?? null) : null
+      choose = box() || appSettings() ? ((window as { tmsApp?: { chooseServer?: string } }).tmsApp?.chooseServer ?? null) : null
       if (!choose) return
       let info = (await fetch('/api/server', { cache: 'no-store' })
         .then((r) => r.json())
@@ -231,7 +230,7 @@ export const BoxServerPanel = clientEntry(import.meta.url, function BoxServerPan
       <section class="box-section">
         <h2>Server</h2>
         <p class="muted">
-          This box shows <strong>{name}</strong> ({location.host}). It finds TMS on the network by itself; switch here to
+          {box() ? 'This box' : 'The app'} shows <strong>{name}</strong> ({location.host}). It finds TMS on the network by itself; switch here to
           another server, or type its address.
         </p>
         <a href={choose} class="button">
