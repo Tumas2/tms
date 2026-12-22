@@ -7,9 +7,17 @@ sidebar:
 
 ## Installing
 
-Download [tms.apk](https://github.com/Tumas2/tms/releases/download/app-latest/tms.apk) on your phone and open it.
-Android asks whether to allow installing from your browser: allow it once. On the same Wi-Fi, the app finds TMS by
-itself.
+Download [tms.apk](https://github.com/Tumas2/tms/releases/latest/download/tms.apk) on your phone or tablet and open it.
+It needs Android 7 or newer, and a TMS server at home.
+
+- Android asks whether to allow installing from your browser: allow it once.
+- Google Play Protect may want to scan the app first, because it isn't in the Play Store.
+
+On the same Wi-Fi, the app finds TMS by itself.
+
+## Updates
+
+When there's a new version, the app shows a banner with an **Update** button.
 
 ## Downloads for offline use
 
@@ -17,8 +25,8 @@ Tap **Download to phone** on a film, an episode, a season, an album, a podcast, 
 
 - Big files download in pieces, so a dropped connection carries on where it stopped. Downloads keep going with the
   screen off.
-- Libraries can have smaller 720p copies made for downloads, about 1.2 GB for a 50-minute episode. See
-  [How media is prepared](/docs/library/how-media-is-prepared/).
+- Libraries can have smaller 720p copies made for downloads. How big they get depends on the film: grainy
+  ones take more room. See [How media is prepared](/docs/library/how-media-is-prepared/).
 
 Away from home, the app shows the same pages, with what you've downloaded. What you watch and listen to is saved,
 and goes to the server when you're back.

@@ -44,7 +44,6 @@ the folders and libraries for you. Then go on with [the first steps](/docs/getti
 - Its data (database and pictures) is in the `data` folder next to `compose.yaml`.
 - Prepared copies of your videos are kept next to each library, in a hidden `.tms-prepared` folder.
 
-## The Android app
+## The apps
 
-Download [tms.apk](https://github.com/Tumas2/tms/releases/download/app-latest/tms.apk) on your phone and open it. On
-the same Wi-Fi, it finds TMS by itself.
+Get the app for Android, Windows or Linux on the [download page](/download/). On the same Wi-Fi, it finds TMS by itself.

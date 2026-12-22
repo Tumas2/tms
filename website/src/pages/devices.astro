@@ -12,7 +12,7 @@ const screens = [
 
 const offline = [
   { icon: 'download', title: 'Download anything', text: 'A film, a whole season, an album, a podcast, an audiobook or a game. Big downloads pick up where they stopped.' },
-  { icon: 'phone', title: 'Smaller travel copies', text: '720p versions take about 1.2 GB for a 50-minute episode, so a whole season fits.' },
+  { icon: 'phone', title: 'Smaller travel copies', text: '720p versions take less room on your phone, so more fits for the trip.' },
   { icon: 'sync', title: 'Lists that keep up', text: 'Keep a playlist, Up next or a podcast. On home Wi-Fi, the app updates it by itself.' },
   { icon: 'audiobooks', title: 'Plays in your pocket', text: 'Audiobooks and podcasts keep going with the screen off, with controls on the lock screen and in the car.' },
 ] as const;
@@ -98,7 +98,7 @@ const offline = [
         <div class="tile"><Icon name={o.icon} /><h3>{o.title}</h3><p>{o.text}</p></div>
       ))}
     </div>
-    <p class="note">Works in the Android app and the Windows and Linux app.</p>
+    <p class="note">Works in the Android app and the Windows and Linux app. <a href="/download/" class="more">Download the apps →</a></p>
   </section>
 </Site>
 
@@ -222,6 +222,10 @@ const offline = [
   }
   .good span {
     color: var(--text-2);
+  }
+  .more {
+    font-weight: 700;
+    color: var(--accent-text);
   }
   .section > h2 {
     font-size: 32px;

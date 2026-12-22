@@ -2,8 +2,6 @@
 import Site from '../layouts/Site.astro';
 import Icon from '../components/Icon.astro';
 
-const apk = 'https://github.com/Tumas2/tms/releases/download/app-latest/tms.apk';
-
 const media = [
   { icon: 'movies', title: 'Movies', text: 'Posters, cast and genres found for you. Film series like James Bond grouped together.' },
   { icon: 'shows', title: 'Shows', text: 'Seasons and episodes, marked as watched as you go. New episodes land in the right show.' },
@@ -44,7 +42,7 @@ const chores = [
     <p class="hero-lead">Movies, shows, anime, music, audiobooks, podcasts, YouTube videos and games, in one place, for everyone in your home.</p>
     <div class="buttons">
       <a href="/docs/getting-started/install/" class="btn primary">Get started</a>
-      <a href={apk} class="btn quiet">Get the Android app</a>
+      <a href="/download/" class="btn quiet">Download the apps</a>
     </div>
     <p class="note">Runs on a mini PC, a NAS or a Raspberry Pi 4 · Podman or Docker · AGPL-3.0</p>
   </section>
@@ -101,7 +99,7 @@ const chores = [
       <p class="lead">Going away? Download a season, an album or an audiobook before you leave. It all plays on the train, the plane or the cabin with no signal.</p>
       <ul class="points">
         <li><Icon name="download" /><span><b>Download anything:</b> <span class="muted">films, shows, music, podcasts, audiobooks and games.</span></span></li>
-        <li><Icon name="phone" /><span><b>Fits on your phone:</b> <span class="muted">smaller travel copies, about 1.2 GB for a 50-minute episode.</span></span></li>
+        <li><Icon name="phone" /><span><b>Fits on your phone:</b> <span class="muted">smaller 720p copies for the trip.</span></span></li>
         <li><Icon name="sync" /><span><b>Stays up to date:</b> <span class="muted">keep a playlist or a podcast, and new episodes arrive by themselves on home Wi-Fi.</span></span></li>
       </ul>
       <p class="note">In the Android app and the Windows and Linux app.</p>

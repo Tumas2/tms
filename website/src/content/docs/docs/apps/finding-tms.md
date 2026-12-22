@@ -27,5 +27,6 @@ downloaded. See [the Android app](/docs/apps/android/).
 
 ## Versions
 
-TMS, the apps and the TMS box have to understand each other. If an app is too old for your TMS, or the other way
+TMS, the apps and the TMS box share one version number, but they don't need to have the same one. They do have to
+understand each other. If an app is too old for your TMS, or the other way
 round, it tells you which one to update.

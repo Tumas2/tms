@@ -5,14 +5,40 @@ sidebar:
   order: 5
 ---
 
-A Raspberry Pi 4 with Raspberry Pi OS Lite (64-bit) can be both the TMS server and the TV box. It works with your TV
-remote over HDMI-CEC, and USB drives mount by themselves.
+A Raspberry Pi 4 can be the TV box, and the TMS server too. It works with your TV remote over HDMI-CEC, and USB drives
+mount by themselves.
 
-1. As root, run `box/pi-netboot/pi-setup.sh` from the
-   [TMS repository](https://github.com/Tumas2/tms). It installs the TV app's packages, the remote over HDMI-CEC, USB
-   drives that mount by themselves, and the remote's buttons.
-2. Build the TV app with `native/linux/build-pi.sh` and copy it to `/usr/local/bin/tms`. Copy the service files from
-   `box/pi-netboot/` to `/etc/systemd/system` and enable them.
-3. Run TMS on the box with Podman: `sudo bash box/podman/setup.sh`. This sets up TMS as a service, and the nightly
-   updater.
+## Setting it up
 
+1. With [Raspberry Pi Imager](https://www.raspberrypi.com/software/), put **Raspberry Pi OS Lite (64-bit)** on the
+   memory card, the version based on Debian 13. In the settings, call the user `tms`. The setup only works with that
+   name.
+2. Start the Pi, log in, and get TMS's files:
+   ```sh
+   sudo apt install -y git
+   git clone https://github.com/Tumas2/tms
+   cd tms
+   ```
+3. Install the TV app and everything it needs:
+   ```sh
+   sudo bash box/pi-netboot/pi-setup.sh
+   ```
+   This also sets up the TV remote, USB drives and the remote's buttons.
+4. To run the server on the same Pi, also run:
+   ```sh
+   sudo bash box/podman/setup.sh
+   ```
+   This sets up TMS with Podman, and its nightly updater. Skip it if your server is another computer.
+5. Restart the Pi:
+   ```sh
+   sudo reboot
+   ```
+
+:::note
+The setup turns on Wi-Fi with Sweden as the country. If you live somewhere else, put your country's code in step 3, for
+example `sudo WIFI_COUNTRY=GB bash box/pi-netboot/pi-setup.sh`.
+:::
+
+## Updates
+
+The TV app updates itself at night, when nothing is playing.

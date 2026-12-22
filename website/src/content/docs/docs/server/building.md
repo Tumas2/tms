@@ -27,5 +27,11 @@ TMS is free software under the [GNU AGPL v3.0](https://github.com/Tumas2/tms/blo
 
 ## Releases
 
-A push to the `release` branch builds the server image for PCs and Raspberry Pis (`ghcr.io/tumas2/tms`, for amd64
-and arm64), and the Android app. Installs pick up the new image with their nightly update.
+A tag `v<version>` builds everything from the same code, with one version number:
+
+- the server image for PCs and Raspberry Pis (`ghcr.io/tumas2/tms`, for amd64 and arm64),
+- the apps for Android, Windows and Linux,
+- the TV app for the TMS box.
+
+It's all published together, and only if every build worked. Servers pick up the new image with their nightly update.
+The steps are in [release.yml](https://github.com/Tumas2/tms/blob/main/.github/workflows/release.yml).

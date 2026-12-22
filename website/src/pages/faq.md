@@ -55,8 +55,8 @@ the file, so other players see them too. Deleting files is off until you turn it
 
 ### Is there an iPhone app?
 
-No. On an iPhone or iPad, use TMS in the browser. Downloading for offline use needs the Android app or the Windows and
-Linux app.
+No. On an iPhone or iPad, use TMS in the browser. Downloading for offline use needs the [Android app or the Windows
+and Linux app](/download/).
 
 ### Can I use it away from home?
 

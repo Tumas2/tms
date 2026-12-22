@@ -13,11 +13,26 @@ box or the one at the summer house, can then import them.
 In **Manage › Export**:
 
 1. Pick a drive.
-2. Pick what to copy: movies one by one, shows whole.
-3. Choose which versions: the originals, the prepared copies, or both. TMS shows how much room each choice takes.
+2. Pick what to copy: movies one by one, and shows whole or by season.
+3. Tick the sizes (full, 1080p, 720p) and the colours (HDR, SDR). You can add the originals too. TMS shows how much
+   room it takes.
 
-The export goes in a folder on the drive, `TMS export/<server> <date>`, laid out like libraries. A file that lists
-what's in it is written last, so an export that didn't finish is never offered for import.
+The export goes in a folder on the drive, `TMS export/<server> <date>`, laid out like libraries.
+
+### Versions you don't have
+
+Normally, only versions that already exist are copied. Tick **Make missing versions for this export** to have TMS make
+the rest. Each one is made on the server, copied to the drive, and then deleted from the server. This can take long: up
+to the film's own length for each version, and more on a slow computer.
+
+### If it's interrupted
+
+- If the drive is unplugged, the export waits, and goes on when the drive is back.
+- If you stop it, the films that are finished stay on the drive and can be imported.
+
+### Old exports
+
+When you pick a drive, you see the exports already on it, and can delete them there. That only takes them off the drive.
 
 ## Importing
 

@@ -1,0 +1,222 @@
+---
+import Site from '../layouts/Site.astro';
+import Icon from '../components/Icon.astro';
+import { appFile, release } from '../lib/release';
+
+// Sizes are rounded: they change a little with every version.
+const apps = [
+  {
+    icon: 'phone',
+    title: 'Android',
+    needs: 'Phones and tablets with Android 7 or newer',
+    files: [{ label: 'Download for Android', name: 'tms.apk', size: '42 MB' }],
+    help: '#android',
+  },
+  {
+    icon: 'computer',
+    title: 'Windows',
+    needs: 'Windows 10 or 11, 64-bit',
+    files: [{ label: 'Download for Windows', name: 'TMS-windows-setup.exe', size: '5 MB' }],
+    help: '#windows',
+  },
+  {
+    icon: 'computer',
+    title: 'Linux',
+    needs: 'A 64-bit PC (x86-64), about as new as Ubuntu 22.04',
+    files: [
+      { label: 'Any Linux (AppImage)', name: 'TMS-linux.AppImage', size: '155 MB' },
+      { label: 'Debian and Ubuntu (.deb)', name: 'TMS-linux.deb', size: '9 MB' },
+      { label: 'Fedora (.rpm)', name: 'TMS-linux.rpm', size: '9 MB' },
+    ],
+    help: '#linux',
+  },
+] as const;
+---
+<Site
+  title="Download: TMS"
+  description="Get the TMS app for Android, Windows and Linux, or turn a Raspberry Pi 4 into a TV box."
+>
+  <section class="wrap intro">
+    <h1>Download TMS</h1>
+    <p class="intro-lead">TMS has two parts: the server at home, and the apps that play from it. Start with the server.</p>
+  </section>
+
+  <section class="wrap section panel" aria-labelledby="server">
+    <div class="section-head">
+      <p class="eyebrow">First</p>
+      <h2 id="server">The TMS server</h2>
+      <p class="lead">The apps need a TMS running at home. It comes as a container, for a Linux computer that stays on: a mini PC, a NAS or a Raspberry Pi 4.</p>
+    </div>
+    <div class="buttons">
+      <a href="/docs/getting-started/install/" class="btn primary">Install the server</a>
+      <a href="/docs/getting-started/requirements/" class="btn quiet">What you need</a>
+    </div>
+  </section>
+
+  <section class="wrap section" aria-labelledby="apps">
+    <div class="section-head">
+      <p class="eyebrow">Then</p>
+      <h2 id="apps">The apps</h2>
+      <p class="lead">Take films, music and games with you, and play them with no signal. On your home Wi-Fi, the app finds TMS by itself.</p>
+    </div>
+    <div class="apps">
+      {apps.map((app) => (
+        <div class="tile app">
+          <Icon name={app.icon} />
+          <h3>{app.title}</h3>
+          <p>{app.needs}</p>
+          <div class="files">
+            {app.files.map((file, i) => (
+              <a href={appFile(file.name)} class:list={['btn', 'file', i === 0 ? 'primary' : 'quiet']}>
+                <span>{file.label}</span><span class="size">{file.size}</span>
+              </a>
+            ))}
+          </div>
+          <a href={app.help} class="tile-link">How to install it ↓</a>
+        </div>
+      ))}
+    </div>
+    <p class="note">Always the newest version. <a href={release} class="inline">See what's new</a> on GitHub. On an iPhone, an iPad or a Mac, use TMS in the browser: there's nothing to install.</p>
+  </section>
+
+  <section class="wrap section" aria-labelledby="installing">
+    <div class="section-head">
+      <h2 id="installing">Installing the app</h2>
+      <p class="lead">The apps aren't in an app store, so your device may ask if you're sure.</p>
+    </div>
+    <div class="tiles wide">
+      <div class="tile" id="android">
+        <h3>Android</h3>
+        <ol>
+          <li>Open the file you downloaded.</li>
+          <li>Android asks whether your browser may install apps. Allow it.</li>
+          <li>Google Play Protect may want to scan the app first. Let it, then install.</li>
+        </ol>
+      </div>
+      <div class="tile" id="windows">
+        <h3>Windows</h3>
+        <ol>
+          <li>Open the file you downloaded.</li>
+          <li>Windows warns that it doesn't know the app, because it isn't signed with a paid certificate. Choose <b>More info</b>, then <b>Run anyway</b>.</li>
+        </ol>
+      </div>
+      <div class="tile" id="linux">
+        <h3>Linux</h3>
+        <p><b>AppImage:</b> mark it as runnable, then open it. Right-click it and look under <b>Properties</b>, or run:</p>
+        <pre class="code">chmod +x TMS-linux.AppImage</pre>
+        <p><b>Debian and Ubuntu:</b></p>
+        <pre class="code">sudo apt install ./TMS-linux.deb</pre>
+        <p><b>Fedora:</b></p>
+        <pre class="code">sudo dnf install ./TMS-linux.rpm</pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap section split" aria-label="TV box and updates">
+    <div class="section-head">
+      <p class="eyebrow">For the TV</p>
+      <h2>A TV box</h2>
+      <p class="lead">A Raspberry Pi 4 can be a TV box that works with your TV remote. There's no file to download by hand: its setup installs everything.</p>
+      <a href="/docs/apps/tms-box/" class="tile-link">Set up a TMS box →</a>
+    </div>
+    <div class="section-head">
+      <p class="eyebrow">After that</p>
+      <h2>Updates</h2>
+      <ul class="points">
+        <li><Icon name="sync" /><span><b>Android, Windows and AppImage</b><br /><span class="muted">The app tells you about a new version, with an Update button.</span></span></li>
+        <li><Icon name="download" /><span><b>.deb and .rpm</b><br /><span class="muted">The app links to the new version, and you install it like the first time.</span></span></li>
+        <li><Icon name="box" /><span><b>The server and the TV box</b><br /><span class="muted">They update themselves at night, when nothing is playing.</span></span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="wrap">
+    <p class="note">Something not working? <a href="https://github.com/Tumas2/tms/issues" class="inline">Tell us on GitHub</a>.</p>
+  </section>
+</Site>
+
+<style>
+  .intro {
+    padding: 56px 0 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  h1 {
+    font-size: clamp(36px, 6vw, 56px);
+    line-height: 1.05;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+  .intro-lead {
+    margin: 0;
+    font-size: 20px;
+    color: var(--text-2);
+    max-width: 52ch;
+  }
+  .apps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+    gap: 16px;
+  }
+  .app {
+    padding: 24px;
+  }
+  .app h3 {
+    font-size: 22px;
+    font-weight: 800;
+  }
+  .files {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 8px 0;
+  }
+  .file {
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 16px;
+  }
+  .size {
+    font-weight: 400;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .tile-link {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--accent-text);
+    margin-top: auto;
+  }
+  .split {
+    align-items: start;
+  }
+  .split .tile-link {
+    margin-top: 8px;
+  }
+  .split .points {
+    margin-top: 8px;
+  }
+  .tile[id] {
+    scroll-margin-top: 96px;
+  }
+  ol {
+    margin: 0;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 14px;
+    color: var(--text-2);
+  }
+  .tile b {
+    color: var(--text);
+  }
+  .tile pre.code {
+    padding: 12px 14px;
+    font-size: 13px;
+  }
+  .inline {
+    text-decoration: underline;
+  }
+</style>

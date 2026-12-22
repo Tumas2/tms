@@ -10,8 +10,28 @@ games to watch and play away from home.
 
 ## Getting it
 
-Your TMS server offers the apps it has on its **apps** page in the browser: `.exe` or `.msi` for Windows, and
-`.AppImage` for Linux (also for ARM computers). A Mac app is planned for later.
+The app needs a TMS server at home. Pick the file for your computer:
+
+| For | File |
+| --- | --- |
+| Windows 10 or 11, 64-bit | [TMS-windows-setup.exe](https://github.com/Tumas2/tms/releases/latest/download/TMS-windows-setup.exe) |
+| Any Linux PC | [TMS-linux.AppImage](https://github.com/Tumas2/tms/releases/latest/download/TMS-linux.AppImage) |
+| Debian and Ubuntu | [TMS-linux.deb](https://github.com/Tumas2/tms/releases/latest/download/TMS-linux.deb) |
+| Fedora | [TMS-linux.rpm](https://github.com/Tumas2/tms/releases/latest/download/TMS-linux.rpm) |
+
+The Linux files are for 64-bit PCs (x86-64), on a system about as new as Ubuntu 22.04. There's no Linux app for ARM
+computers. A Mac app is planned for later.
+
+- **Windows** warns that it doesn't know the app, because it isn't signed with a paid certificate. Choose **More
+  info**, then **Run anyway**.
+- **AppImage:** mark it as runnable (`chmod +x TMS-linux.AppImage`), then open it.
+- **Debian and Ubuntu:** `sudo apt install ./TMS-linux.deb`
+- **Fedora:** `sudo dnf install ./TMS-linux.rpm`
+
+## Updates
+
+On Windows, and with the AppImage, the app shows a banner with an **Update** button when there's a new version. With
+the `.deb` and `.rpm`, it shows a link to the new version instead.
 
 ## Where downloads go
 
