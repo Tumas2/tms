@@ -8,6 +8,7 @@ import { extraVersions, libraries, mediaFiles, mediaItems, sdrVersions, smallVer
 import type { CopyVersion, ExtraPurpose } from '../data/tables.ts'
 import { canMakeSdr, canMakeSmall, makeCopy, makeSdrVersion, makeSmallVersion, processFile, SDR_FOLDER, SMALL_AUDIO_BPS, SMALL_BOX, SMALL_FOLDER, SMALL_VIDEO_BPS } from './process.ts'
 import { scaleAbove1080p, videoFormat } from '../data/settings.ts'
+import { checkPrepared, warnIncomplete } from './incomplete.ts'
 import { bump } from './versions.ts'
 import { getCurrentJob, setCurrentJob } from '../data/current-job.ts'
 import { extraDir, isPreparedDir, preparedDirFor, processedDir } from './prepared-place.ts'
@@ -323,6 +324,10 @@ async function runJob(db: Database, fileId: string) {
       sdr: library.colours === 'sdr',
     })
 
+    // A damaged original is prepared as far as it goes: said, not kept quiet.
+    let incomplete = checkPrepared(outputDir, Number(file.duration ?? 0))
+    if (incomplete) result.notes.push(incomplete)
+
     await db.transaction(async (tx) => {
       for (let output of result.outputs) await tx.update(tracks, output.trackId, { output_path: output.outputPath })
       await tx.update(mediaFiles, fileId, {
@@ -350,6 +355,7 @@ async function runJob(db: Database, fileId: string) {
     let item = await db.find(mediaItems, file.item_id)
     let doneFiles = await db.query(mediaFiles).where({ item_id: file.item_id, process_status: 'done' }).count()
     if (item && doneFiles === 1) await notify(db, { kind: 'ready', title: item.title, itemIds: [item.id] })
+    if (incomplete) await warnIncomplete(db, file.item_id, incomplete)
   } catch (error) {
     if (stop.reason) {
       // Stopped on purpose: back in line (pause), or out of the queue (remove).

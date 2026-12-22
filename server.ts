@@ -18,6 +18,7 @@ import { startWorker, stopForRestore } from './app/media/queue.ts'
 import { startScanWorker } from './app/media/scan.ts'
 import { attachNowPlaying, closeNowPlaying } from './app/media/now-playing.ts'
 import { indexAllPrepared } from './app/media/mp4-index.ts'
+import { checkOldPrepared } from './app/media/incomplete.ts'
 import { fillColourInfo } from './app/media/colour-info.ts'
 import { mediaFiles } from './app/data/tables.ts'
 import { router } from './app/router.ts'
@@ -49,6 +50,7 @@ void db
   .findMany(mediaFiles, { where: { process_status: 'done' } })
   .then((files) => indexAllPrepared(files.flatMap((file) => (file.output_dir ? [file.output_dir] : []))))
   .catch((error) => console.error('Indexing prepared copies failed:', error))
+void checkOldPrepared(db).catch((error) => console.error('Looking for incomplete files failed:', error))
 void fillColourInfo(db)
   .then((r) => r.checked > 0 && console.log(`Colour info read for ${r.checked} 10-bit videos: ${r.hdr} HDR, ${r.sdr} not HDR`))
   .catch((error) => console.error('Reading colour info failed:', error))

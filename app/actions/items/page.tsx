@@ -31,6 +31,7 @@ import { QualityPick } from '../../ui/public/quality.tsx'
 import type { Crumb } from '../document.tsx'
 import { Document, navForCrumbs } from '../document.tsx'
 import { PhoneDownload } from '../../ui/public/downloads.tsx'
+import { findIncomplete } from '../../data/incomplete.ts'
 import { ReadyStatus } from './status.tsx'
 import { buildAudioSession } from '../../data/audio-session.ts'
 import type { AudioSession } from '../../ui/public/player-store.ts'
@@ -140,6 +141,7 @@ function ItemPage(
     let book = bookChapters(files)
     let duration = files.reduce((sum, file) => sum + Number(file.duration ?? 0), 0)
     let started = watched && !watched.finished && watched.position > 5
+    let incomplete = findIncomplete(files)
     let facts = [year, duration > 0 && formatDuration(duration), watched?.finished && (item.type === 'audiobook' ? 'Listened' : 'Watched')].filter(
       Boolean,
     )
@@ -308,6 +310,11 @@ function ItemPage(
                 </MoreMenu>
               </div>
 
+              {incomplete && (
+                <p class="notice">
+                  <strong>{incomplete}</strong> The original may be damaged or not fully downloaded; replace it with a whole one.
+                </p>
+              )}
               {files.some((file) => file.status === 'missing') && (
                 <p class="notice">
                   <strong>The original file wasn't found in the last scan.</strong>
