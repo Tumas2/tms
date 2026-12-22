@@ -73,13 +73,14 @@ if systemctl is-active --quiet tms-tv && ! stays; then
 fi
 
 # The box's scripts. Services and rules only when they're missing: a box may have its own changes.
+keys_changed=
 for script in "$work"/new/bin/*; do
   name=$(basename "$script")
   cmp -s "$script" "$bin/$name" && continue
   # The updater for TMS itself comes with box/podman/setup.sh.
   [ "$name" = tms-update ] && [ ! -f "$bin/$name" ] && continue
   install -m755 "$script" "$bin/$name"
-  [ "$name" = tms-keys ] && systemctl try-restart tms-keys
+  [ "$name" = tms-keys ] && keys_changed=1
 done
 for unit in "$work"/new/systemd/*; do
   [ -f "/etc/systemd/system/$(basename "$unit")" ] || install -m644 "$unit" /etc/systemd/system/
@@ -88,7 +89,9 @@ for rule in "$work"/new/udev/*; do
   [ -f "/etc/udev/rules.d/$(basename "$rule")" ] || install -m644 "$rule" /etc/udev/rules.d/
 done
 systemctl daemon-reload
-udevadm control --reload
+udevadm control --reload || true
+# Only when it runs already: the first time, pi-setup.sh starts it later.
+if [ -n "$keys_changed" ]; then systemctl try-restart tms-keys || true; fi
 systemctl enable --quiet --now tms-tv-update.timer
 echo "$new" > "$state/version"
 echo "TV app $new is in"

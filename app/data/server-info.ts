@@ -8,7 +8,8 @@ import { ulid } from './ulid.ts'
 
 // Who this server is, for apps that find it on the network (GET /api/server and the mDNS announcement).
 
-export const APP_VERSION = '0.1.0'
+// The release this is (Containerfile); 'dev' for the development version.
+export const APP_VERSION = process.env.TMS_VERSION || 'dev'
 
 const ID = 'server_id'
 const NAME = 'server_name'

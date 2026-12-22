@@ -17,11 +17,11 @@ systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.serv
 # HDMI as the sound output (WirePlumber keeps the choice): run once the app is up, as the tms user:
 #   wpctl set-default <the "(HDMI)" sink's number from wpctl status>; wpctl set-volume <it> 1.0
 # Bluetooth is soft-blocked by default on Raspberry Pi OS; unblocked once, it stays so (systemd-rfkill).
-rfkill unblock bluetooth
+rfkill unblock bluetooth || true
 # Wi-Fi (the This box page connects it): Raspberry Pi OS keeps it off until a Wi-Fi country is set.
 # WIFI_COUNTRY=SE by default.
 raspi-config nonint do_wifi_country "${WIFI_COUNTRY:-SE}" 2>/dev/null || true
-rfkill unblock wifi
+rfkill unblock wifi || true
 # A TV box is always plugged in: Wi-Fi power saving only makes it unreachable now and then.
 mkdir -p /etc/NetworkManager/conf.d
 printf '[connection]\nwifi.powersave = 2\n' > /etc/NetworkManager/conf.d/90-tms-wifi-powersave.conf

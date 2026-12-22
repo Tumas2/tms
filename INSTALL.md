@@ -69,7 +69,8 @@ docker compose up -d
 A Raspberry Pi 4 with Raspberry Pi OS Lite (64-bit) can be both the server and the TV box:
 
 1. Set up the Pi with Raspberry Pi Imager, with a user called `tms`, and get TMS's files on it:
-   `sudo apt install -y git && git clone https://github.com/Tumas2/tms`.
+   `sudo apt install -y git && git clone https://github.com/Tumas2/tms tms-setup`. (TMS keeps its data in `~/tms`, so the files
+   go somewhere else.) The folder can be deleted afterwards.
 2. In that folder, `sudo bash box/pi-netboot/pi-setup.sh`: the TV app, what it needs, the remote over HDMI-CEC, USB drives that
    mount by themselves and remote buttons. The TV app updates itself at night, when nothing plays.
 3. Run TMS on the box with Podman: `sudo bash box/podman/setup.sh` (TMS as a service, and the nightly updater).
