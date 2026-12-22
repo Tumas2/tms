@@ -1,0 +1,39 @@
+name: Windows probe
+on:
+  push:
+    branches: [windows-probe]
+jobs:
+  probe:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: choco install ffmpeg -y --no-progress | tail -2
+      - name: Tests
+        continue-on-error: true
+        run: NODE_ENV=test npx remix test
+      - name: Start
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/data" "$RUNNER_TEMP/Movies"
+          export TMS_DATA_DIR="$RUNNER_TEMP\\data" PORT=4100 NODE_ENV=production
+          node --import remix/node-tsx server.ts > server.log 2>&1 &
+          for i in $(seq 40); do curl -sf localhost:4100/api/server && break; sleep 1; done; echo
+          curl -sL -o /dev/null -w 'home %{http_code}\n' localhost:4100/
+          curl -s -o /dev/null -w 'setup %{http_code}\n' localhost:4100/setup
+          ffmpeg -v error -f lavfi -i testsrc=d=5:s=1920x1080:r=24 -f lavfi -i sine=d=5 -c:v libx264 -c:a aac "$RUNNER_TEMP/Movies/Paper Harbour (2021).mkv"
+          curl -s -o /dev/null -w 'library %{http_code}\n' -X POST -H "Origin: http://localhost:4100" --data-urlencode "path=$(cygpath -w "$RUNNER_TEMP/Movies")" -d "type=movies&name=Movies" localhost:4100/manage/libraries
+          sleep 25
+          curl -s localhost:4100/manage/new | sed 's/<[^>]*>/ /g' | grep -oE "Paper Harbour[^ ]{0,30}" | head -3
+          curl -s localhost:4100/manage/queue | sed 's/<[^>]*>/ /g' | grep -oE "(Waiting|Failed) \([0-9]+\)|preparing[^·]{0,12}" | head
+          find "$RUNNER_TEMP/Movies" "$RUNNER_TEMP/data" -type f | head -40
+          cat server.log
+      - name: ffmpeg encoders
+        run: ffmpeg -hide_banner -encoders 2>/dev/null | grep -E "nvenc|qsv|amf|_mf"; ffmpeg -hide_banner -filters 2>/dev/null | grep -E "libplacebo|tonemap|scale_(qsv|cuda|d3d11)"
