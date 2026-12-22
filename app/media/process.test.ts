@@ -2,7 +2,8 @@ import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
 import type { Track } from '../data/tables.ts'
-import { canMakeSdr, canMakeSmall, describeWork, fittedSize, formatFor, preparedFormat, sizeInside } from './process.ts'
+import { canMakeSdr, canMakeSmall, describeWork, fittedSize, formatFor, preparedFormat, sizeInside, smallRate  } from './process.ts'
+import { sdrCap, smallCap } from '../ui/public/copy-size.ts'
 
 function video(width: number, height: number, codec = 'hevc'): Track {
   return {
@@ -51,6 +52,25 @@ describe('the smaller 720p version', () => {
     assert.equal(canMakeSmall([video(1920, 1080)]), true)
     assert.equal(canMakeSmall([video(1280, 720)]), false)
     assert.equal(canMakeSmall([video(720, 480)]), false)
+  })
+})
+
+describe('how big copies get', () => {
+  it('keeps a 720p copy well under the full version', () => {
+    assert.equal(smallCap(12_000_000), 3_000_000)
+    assert.equal(smallCap(2_000_000), 1_200_000)
+    assert.equal(smallCap(500_000), 600_000)
+    assert.equal(smallCap(null), 3_000_000)
+  })
+
+  it('keeps an SDR copy no bigger than the full version', () => {
+    assert.equal(sdrCap(2_000_000), 2_000_000)
+    assert.equal(sdrCap(20_000_000), 6_000_000)
+  })
+
+  it('goes by quality while the film fits, else by bitrate', () => {
+    assert.deepEqual(smallRate('hevc', 1_200_000, true).chip, ['-rc_mode', 'CQP', '-qp', '24'])
+    assert.ok(smallRate('hevc', 1_200_000, false).chip.includes('1200000'))
   })
 })
 

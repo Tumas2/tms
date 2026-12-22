@@ -120,7 +120,7 @@ describe('the app ↔ server bridge', () => {
       assert.equal(sizes['movie-1'].small.status, 'done')
       assert.equal(sizes['movie-1'].small.size, 1590)
       // 3000 s of 3 Mbit/s video and one 128 kbit/s audio track.
-      assert.equal(sizes['movie-1'].small.estimate, (3000 * (3_000_000 + 128_000)) / 8)
+      assert.equal(sizes['movie-1'].small.estimate, (3000 * (1_500_000 + 128_000)) / 8)
       assert.equal(sizes['movie-2'], undefined)
       assert.equal(sizes['movie-3'].small, null)
       // 8-bit: no SDR copy to offer.

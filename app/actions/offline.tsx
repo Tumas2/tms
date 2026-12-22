@@ -23,12 +23,13 @@ import type { Image } from '../data/tables.ts'
 import { loadUpNext, removeFromUpNext } from '../data/up-next.ts'
 import { imagePath, imageSizes } from '../media/images.ts'
 import { podcastsDir } from '../media/podcasts.ts'
-import { canMakeSdr, canMakeSmall, isHdr, SMALL_AUDIO_BPS, SMALL_VIDEO_BPS } from '../media/process.ts'
+import { canMakeSdr, canMakeSmall, isHdr, SMALL_AUDIO_BPS } from '../media/process.ts'
 import { askForCopy, downloadCopy, releaseCopy } from '../media/download-copies.ts'
 import type { DownloadVersion } from '../media/download-copies.ts'
 import { deleteSmallVersions } from '../media/queue.ts'
 import { heightLabel } from '../ui/format.ts'
 import { preparedHeight } from '../data/video-size.ts'
+import { smallGuess } from '../ui/public/copy-size.ts'
 import { scaleAbove1080p } from '../data/settings.ts'
 import { buildOfflineApp } from '../offline/build.ts'
 import { emulatorFilePath, emulatorManifest } from '../media/emulators.ts'
@@ -97,7 +98,9 @@ async function videoChoices(db: Database, itemId: string) {
     return { status, size, estimate, temporary }
   }
   let small: VersionChoice | null = null
-  let smallEstimate = Math.round((Number(file.duration ?? 0) * (SMALL_VIDEO_BPS + SMALL_AUDIO_BPS * audio)) / 8)
+  let seconds = Number(file.duration ?? 0)
+  let fullBps = seconds ? ((sizeOf(path.join(file.output_dir, 'stream_video.m4s')) ?? 0) * 8) / seconds : null
+  let smallEstimate = Math.round((seconds * (smallGuess(fullBps) + SMALL_AUDIO_BPS * audio)) / 8)
   // A 720p-only library: the prepared version is 720p already.
   let library = await db.find(libraries, file.library_id)
   if (library?.versions !== '720p' && canMakeSmall(file.tracks)) {

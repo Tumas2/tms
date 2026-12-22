@@ -3,6 +3,8 @@
 // exist go: a size that doesn't exist is reported missing; a colour that doesn't exist at that size takes the other one.
 // With "Make missing versions" it's exactly what's ticked, and what doesn't exist is made for the export.
 
+import { smallGuess } from './copy-size.ts'
+
 export type ExportSize = 'full' | '1080p' | '720p'
 export type ExportColour = 'hdr' | 'sdr'
 // '1080p' and '720p' are in the film's own colours; 'sdr' (1080p at most) and '720p-sdr' in normal ones.
@@ -122,7 +124,8 @@ export function mainVersion(keys: VersionKey[]): VersionKey | null {
 function guessBytes(b: FileBytes, key: VersionKey): number {
   if (!b.seconds) return b.full
   let small = key === '720p' || key === '720p-sdr'
-  let bits = (small ? 3e6 : key === '1080p' ? 6e6 : 4e6) + b.audioTracks * (small ? 128e3 : 384e3)
+  let fullBps = Math.max(0, (b.full * 8) / b.seconds - b.audioTracks * 384e3)
+  let bits = (small ? smallGuess(fullBps) : key === '1080p' ? 6e6 : 4e6) + b.audioTracks * (small ? 128e3 : 384e3)
   let bytes = (b.seconds * bits) / 8
   return Math.round(b.full > 0 ? Math.min(bytes, b.full) : bytes)
 }

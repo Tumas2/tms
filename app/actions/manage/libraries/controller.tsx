@@ -18,7 +18,8 @@ import { getScanStatus, startScan } from '../../../media/scan.ts'
 import type { ScanStatus } from '../../../media/scan.ts'
 import { checkPs2Bios, hasPs2Bios, ps2Bios, removePs2Bios, savePs2Bios } from '../../../media/ps2-bios.ts'
 import { checkSwitchKey, isSwitchKeyFile, removeSwitchKeys, saveSwitchKey, SWITCH_KEY_FILES, switchKeys } from '../../../media/switch-keys.ts'
-import { canMakeSdr, sdrIsSlow, SMALL_AUDIO_BPS, SMALL_VIDEO_BPS } from '../../../media/process.ts'
+import { smallGuess } from '../../../ui/public/copy-size.ts'
+import { canMakeSdr, sdrIsSlow, SMALL_AUDIO_BPS } from '../../../media/process.ts'
 import { deleteSdrVersions, deleteSmallVersions, enqueue, enqueueLibrarySdr, enqueueLibrarySmall, removeSdrFromQueue, removeSmallFromQueue } from '../../../media/queue.ts'
 import { checkWritable } from '../../../media/trash.ts'
 import { routes } from '../../../routes.ts'
@@ -88,7 +89,7 @@ async function versionsInfo(db: Database, libraryId: string): Promise<VersionsIn
     prepared: done.length,
     smallCount: small.length,
     smallBytes: small.reduce((sum, row) => sum + (row?.size ?? 0), 0),
-    estimate: Math.round((seconds * (SMALL_VIDEO_BPS + SMALL_AUDIO_BPS)) / 8),
+    estimate: Math.round((seconds * (smallGuess(null) + SMALL_AUDIO_BPS)) / 8),
   }
 }
 

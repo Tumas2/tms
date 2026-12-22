@@ -5,6 +5,8 @@ import * as path from 'node:path'
 
 import { fitBox, fittedSize, FULL_HD_BOX, preparedHeight, SDR_FOLDER, sizeInside, SMALL_BOX, SMALL_FOLDER } from '../data/video-size.ts'
 import type { Fit } from '../data/video-size.ts'
+import { sdrCap, smallCap } from '../ui/public/copy-size.ts'
+export { SMALL_VIDEO_BPS } from '../ui/public/copy-size.ts'
 export { fittedSize, preparedHeight, SDR_FOLDER, sizeInside, SMALL_BOX, SMALL_FOLDER }
 export type { Fit }
 import type { CopyVersion, MediaFile, Track } from '../data/tables.ts'
@@ -52,13 +54,36 @@ function details(track: Track): Record<string, unknown> {
   return track.details ? JSON.parse(track.details) : {}
 }
 
-// The smaller version for downloading to a phone: 720p (H.264 or HEVC, as the full one) at about 3 Mbit/s
-// (about 1.2 GB for 50 minutes), stereo AAC.
-const SMALL_BITRATE = ['-b:v', '3M', '-maxrate', '4.5M', '-bufsize', '6M']
-const SMALL_RATE = ['-rc_mode', 'VBR', ...SMALL_BITRATE]
+// The 720p copy (H.264 or HEVC, as the full one, stereo AAC): by quality, so a calm film takes little and a busy one
+// more, but never more than a cap (smallCap: clearly less than the full version). The graphics chip can't do both at once
+// well (its QVBR came out about 30% bigger at the same quality), so short samples of the film say which it needs: fixed
+// quality, or for the few films over the cap (heavy film grain) a bitrate.
+interface Rate {
+  chip: string[]
+  cpu: string[]
+  pi: string[]
+}
+
+export function smallRate(format: VideoFormat, cap: number, fits: boolean): Rate {
+  return {
+    chip: fits ? ['-rc_mode', 'CQP', '-qp', '24'] : ['-rc_mode', 'VBR', '-b:v', String(cap), '-maxrate', String(Math.round(cap * 1.5)), '-bufsize', String(cap * 2)],
+    cpu: ['-crf', format === 'h264' ? '22' : '24', '-maxrate', String(cap), '-bufsize', String(cap * 2), '-preset', 'fast'],
+    pi: ['-b:v', String(cap)],
+  }
+}
+
+// An SDR copy: a target bitrate with a quality floor. Plain CQP starved dark scenes at 1080p (a dark HDR film came out
+// at 0.6 Mbit/s, blocky).
+function sdrRate(format: VideoFormat, cap: number): Rate {
+  let h264 = format === 'h264'
+  return {
+    chip: ['-rc_mode', 'QVBR', '-b:v', String(cap), '-maxrate', String(Math.round((cap * 10) / 6)), '-bufsize', String(cap * 2), '-global_quality', h264 ? '22' : '24'],
+    cpu: ['-crf', h264 ? '20' : '23', '-maxrate', String(Math.round((cap * 10) / 6)), '-bufsize', String(cap * 2), '-preset', 'medium'],
+    pi: ['-b:v', String(Math.round((cap * 8) / 6))],
+  }
+}
 const SMALL_AUDIO_BITRATE = '128k'
-// Bits per second for estimating its size before it's made: video, plus each audio track.
-export const SMALL_VIDEO_BPS = 3_000_000
+// Bits per second for each sound track of a 720p copy.
 export const SMALL_AUDIO_BPS = 128_000
 
 // Whether a smaller version makes sense: the video is bigger than 720p.
@@ -306,20 +331,50 @@ function hlsOutput(dir: string, audio: Track[]): string[] {
 // Tries each way in turn (fastest first) until one works; returns the one that did.
 async function runFirstWorking(
   modes: EncodeMode[],
-  buildArgs: (mode: EncodeMode) => string[],
+  buildArgs: (mode: EncodeMode) => string[] | Promise<string[]>,
   duration: number | null,
   onProgress?: (fraction: number) => void,
   signal?: AbortSignal,
 ): Promise<number> {
   for (let [i, mode] of modes.entries()) {
     try {
-      await runFfmpeg(buildArgs(mode), duration, onProgress, signal)
+      await runFfmpeg(await buildArgs(mode), duration, onProgress, signal)
       return i
     } catch (error) {
       if (signal?.aborted || i === modes.length - 1) throw error
     }
   }
   return modes.length - 1
+}
+
+// Whether the film fits under `cap` (bits a second) at fixed quality on the graphics chip: eight short samples spread over
+// it, made the same way.
+async function fitsAtQuality(
+  sourcePath: string,
+  track: Track,
+  video: { input: string[]; output: string[] },
+  duration: number | null,
+  cap: number,
+  tmpDir: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (!duration) return false
+  let samples = 8
+  let seconds = Math.min(8, duration / samples)
+  let sample = path.join(tmpDir, 'sample.mp4')
+  let bits = 0
+  let taken = 0
+  for (let i = 0; i < samples; i++) {
+    let start = ((i + 0.5) * duration) / samples - seconds / 2
+    await runFfmpeg(['-y', '-ss', start.toFixed(2), ...video.input, '-i', sourcePath, '-map', `0:${track.stream_index}`, '-t', String(seconds), ...video.output, '-f', 'mp4', sample], null, undefined, signal)
+    let size = fs.statSync(sample).size
+    fs.rmSync(sample)
+    // Nothing there: past the end of a file that stops early.
+    if (size < 3000) continue
+    bits += size * 8
+    taken++
+  }
+  return taken > 0 && bits / (taken * seconds) <= cap
 }
 
 export async function processFile(options: ProcessOptions): Promise<ProcessResult> {
@@ -422,8 +477,8 @@ export interface SmallOptions {
 }
 
 
-function smallVideoArgs(track: Track, mode: EncodeMode, size: { width: number; height: number }, format: VideoFormat = 'hevc'): { input: string[]; output: string[] } {
-  if (formatFor(track, format) === 'h264') return h264Args(track, mode, size, SMALL_RATE, [...SMALL_BITRATE, '-preset', 'fast'], ['-b:v', '3M'])
+function smallVideoArgs(track: Track, mode: EncodeMode, size: { width: number; height: number }, format: VideoFormat, rate: Rate): { input: string[]; output: string[] } {
+  if (formatFor(track, format) === 'h264') return h264Args(track, mode, size, rate.chip, rate.cpu, rate.pi)
   let tenBit = isTenBit(track)
   let deinterlace = isInterlaced(track) ? 'bwdif=mode=send_frame,' : ''
   let scale = `scale=w=${size.width}:h=${size.height}:flags=lanczos`
@@ -431,20 +486,20 @@ function smallVideoArgs(track: Track, mode: EncodeMode, size: { width: number; h
   if (mode === 'gpu') {
     return {
       input: ['-hwaccel', 'vaapi', '-hwaccel_device', RENDER_DEVICE, '-hwaccel_output_format', 'vaapi'],
-      output: ['-vf', `scale_vaapi=w=${size.width}:h=${size.height}:format=${tenBit ? 'p010' : 'nv12'}`, '-c:v', 'hevc_vaapi', ...profile, ...SMALL_RATE, '-tag:v', 'hvc1'],
+      output: ['-vf', `scale_vaapi=w=${size.width}:h=${size.height}:format=${tenBit ? 'p010' : 'nv12'}`, '-c:v', 'hevc_vaapi', ...profile, ...rate.chip, '-tag:v', 'hvc1'],
     }
   }
   if (mode === 'hardware') {
     return {
       input: ['-vaapi_device', RENDER_DEVICE],
-      output: ['-vf', `${deinterlace}${scale},format=${tenBit ? 'p010' : 'nv12'},hwupload`, '-c:v', 'hevc_vaapi', ...profile, ...SMALL_RATE, '-tag:v', 'hvc1'],
+      output: ['-vf', `${deinterlace}${scale},format=${tenBit ? 'p010' : 'nv12'},hwupload`, '-c:v', 'hevc_vaapi', ...profile, ...rate.chip, '-tag:v', 'hvc1'],
     }
   }
   return {
     input: [],
     output: [
       '-vf', `${deinterlace}${scale}`,
-      '-c:v', 'libx265', ...SMALL_BITRATE, '-preset', 'fast',
+      '-c:v', 'libx265', ...rate.cpu,
       ...(tenBit ? ['-pix_fmt', 'yuv420p10le'] : []),
       '-tag:v', 'hvc1',
     ],
@@ -469,14 +524,11 @@ function sdrVideoArgs(
   mode: EncodeMode,
   size: { width: number; height: number } | null,
   format: VideoFormat,
-  // The 720p copy's bitrate (SMALL_RATE) instead.
-  small = false,
+  rate: Rate = sdrRate(format, sdrCap(null)),
 ): { input: string[]; output: string[] } {
   let hdr = isHdr(track)
   let h264 = format === 'h264'
-  // A target bitrate with a quality floor: plain CQP starved dark scenes (a dark HDR film came out at 0.6 Mbit/s, blocky).
-  let rate = small ? SMALL_RATE : ['-rc_mode', 'QVBR', '-b:v', '6M', '-maxrate', '10M', '-bufsize', '12M', '-global_quality', h264 ? '22' : '24']
-  let encoder = h264 ? ['-c:v', 'h264_vaapi', '-profile:v', 'high', ...rate] : ['-c:v', 'hevc_vaapi', '-profile:v', 'main', ...rate, '-tag:v', 'hvc1']
+  let encoder = h264 ? ['-c:v', 'h264_vaapi', '-profile:v', 'high', ...rate.chip] : ['-c:v', 'hevc_vaapi', '-profile:v', 'main', ...rate.chip, '-tag:v', 'hvc1']
   if (mode === 'gpu' && hdr) {
     // HDR: libplacebo's tone mapping (mpv's) on the graphics chip through Vulkan, encoded on the chip. Intel's own
     // (tonemap_vaapi) was 3× faster but much too dark. About real time on an Intel GPU.
@@ -506,15 +558,9 @@ function sdrVideoArgs(
   }
   // A Raspberry Pi: tone mapped on the CPU (slow: hours for a film), encoded on its H.264 chip.
   if (mode === 'pi') {
-    return { input: [], output: ['-vf', steps.join(','), '-c:v', 'h264_v4l2m2m', '-b:v', small ? '3M' : '8M', '-g', '48', ...SDR_COLOURS] }
+    return { input: [], output: ['-vf', steps.join(','), '-c:v', 'h264_v4l2m2m', ...rate.pi, '-g', '48', ...SDR_COLOURS] }
   }
-  let cpu = small
-    ? h264
-      ? ['-c:v', 'libx264', ...SMALL_BITRATE, '-preset', 'fast', '-profile:v', 'high']
-      : ['-c:v', 'libx265', ...SMALL_BITRATE, '-preset', 'fast', '-tag:v', 'hvc1']
-    : h264
-      ? ['-c:v', 'libx264', '-crf', '20', '-preset', 'medium', '-profile:v', 'high']
-      : ['-c:v', 'libx265', '-crf', '23', '-preset', 'medium', '-tag:v', 'hvc1']
+  let cpu = h264 ? ['-c:v', 'libx264', ...rate.cpu, '-profile:v', 'high'] : ['-c:v', 'libx265', ...rate.cpu, '-tag:v', 'hvc1']
   return { input: [], output: ['-vf', steps.join(','), ...cpu, '-pix_fmt', 'yuv420p', ...SDR_COLOURS] }
 }
 
@@ -529,6 +575,15 @@ function sdrModes(video: Track, format: VideoFormat): EncodeMode[] {
 // Turning HDR into SDR runs on the processor here (no usable graphics chip, or a Pi): hours for a film.
 export function sdrIsSlow(): boolean {
   return Boolean(piEncoder()) || !fs.existsSync(RENDER_DEVICE)
+}
+
+// The bits a second of a prepared version's picture; null when it isn't there.
+function pictureBps(dir: string, duration: number): number | null {
+  try {
+    return (fs.statSync(path.join(dir, 'stream_video.m4s')).size * 8) / duration
+  } catch {
+    return null
+  }
 }
 
 export interface CopyOptions extends Omit<SmallOptions, 'outputDir'> {
@@ -555,8 +610,18 @@ export async function makeCopy(options: CopyOptions): Promise<number> {
   fs.rmSync(tmpDir, { recursive: true, force: true })
   fs.mkdirSync(tmpDir, { recursive: true })
   try {
-    let buildArgs = (mode: EncodeMode) => {
-      let v = sdr ? sdrVideoArgs(video!, mode, size, format, small) : small ? smallVideoArgs(video!, mode, size!, format) : videoArgs(video!, mode, true, format)
+    let duration = file.duration ? Number(file.duration) : null
+    let fullBps = duration && file.output_dir ? pictureBps(file.output_dir, duration) : null
+    let cap = smallCap(fullBps)
+    let made = sdr ? format : formatFor(video, format)
+    let smallArgs = (mode: EncodeMode, rate: Rate) => (sdr ? sdrVideoArgs(video!, mode, size, format, rate) : smallVideoArgs(video!, mode, size!, format, rate))
+    let buildArgs = async (mode: EncodeMode) => {
+      let v = sdr ? sdrVideoArgs(video!, mode, size, format, sdrRate(format, sdrCap(fullBps))) : videoArgs(video!, mode, true, format)
+      if (small) {
+        v = smallArgs(mode, smallRate(made, cap, true))
+        let onChip = mode === 'gpu' || mode === 'hardware'
+        if (onChip && !(await fitsAtQuality(sourcePath, video!, v, duration, cap, tmpDir, signal))) v = smallArgs(mode, smallRate(made, cap, false))
+      }
       return [
         ...v.input,
         '-i', sourcePath,
@@ -571,7 +636,7 @@ export async function makeCopy(options: CopyOptions): Promise<number> {
     let modes: EncodeMode[] = sdr
       ? sdrModes(video, format)
       : formatFor(video, format) === 'h264' && piEncoder() ? ['pi', 'cpu'] : !fs.existsSync(RENDER_DEVICE) ? ['cpu'] : isInterlaced(video) ? ['hardware', 'cpu'] : ['gpu', 'hardware', 'cpu']
-    await runFirstWorking(modes, buildArgs, file.duration ? Number(file.duration) : null, onProgress, signal)
+    await runFirstWorking(modes, buildArgs, duration, onProgress, signal)
     fixMasterPlaylist(
       path.join(tmpDir, 'master.m3u8'),
       audio.map((track, i) => trackLabel(track, `Audio ${i + 1}`)),
@@ -586,7 +651,7 @@ export async function makeCopy(options: CopyOptions): Promise<number> {
   }
 }
 
-// The 720p copy, in <outputDir>/720p/ (see SMALL_RATE).
+// The 720p copy, in <outputDir>/720p/ (see smallRate).
 export function makeSmallVersion(options: SmallOptions): Promise<number> {
   return makeCopy({ ...options, version: '720p', dir: path.join(options.outputDir, SMALL_FOLDER) })
 }
