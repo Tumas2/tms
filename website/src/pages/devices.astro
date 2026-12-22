@@ -2,6 +2,7 @@
 import Site from '../layouts/Site.astro';
 import Icon from '../components/Icon.astro';
 import Shot from '../components/Shot.astro';
+import offlinePhone from '../assets/shots/offline-phone.webp';
 import tvHome from '../assets/shots/tv-home.webp';
 
 const screens = [
@@ -94,7 +95,7 @@ const offline = [
         <h2 id="away">Take part of your library with you</h2>
         <p class="lead">TMS is made for your home network, not for streaming over the internet. So before a trip, the app copies what you want onto your phone or computer. Away from home it works just the same, with no server and no signal.</p>
       </div>
-      <div class="shot">Screenshot coming: the app's downloads, offline</div>
+      <Shot src={offlinePhone} alt="The Android app in flight mode, with a show, a film, music and a game downloaded." phone />
     </div>
     <div class="tiles">
       {offline.map((o) => (

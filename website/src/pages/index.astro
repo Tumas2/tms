@@ -4,6 +4,7 @@ import Icon from '../components/Icon.astro';
 import Shot from '../components/Shot.astro';
 import home from '../assets/shots/home.webp';
 import tvFilm from '../assets/shots/tv-film.webp';
+import downloadPhone from '../assets/shots/download-phone.webp';
 import homePhone from '../assets/shots/home-phone.webp';
 
 const media = [
@@ -97,7 +98,7 @@ const chores = [
   </section>
 
   <section class="wrap section split">
-    <div class="shot square">Screenshot coming: downloads on the phone</div>
+    <Shot src={downloadPhone} alt="Downloading a season in the Android app: full quality, or smaller in 720p." phone />
     <div class="section-head">
       <p class="eyebrow">Offline</p>
       <h2>Take it with you</h2>
