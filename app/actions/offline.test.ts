@@ -142,7 +142,7 @@ describe('the app ↔ server bridge', () => {
   })
 
   describe('emulators', () => {
-    it('serves the manifest, with no address for files this server lacks', async () => {
+    it('serves the manifest and gets files this server lacks from the release, but never passes on a wrong one', async () => {
       let response = await get(routes.emulators.manifest.href())
       assert.equal(response.status, 200)
       assert.equal(response.headers.get('Access-Control-Allow-Origin'), '*')
@@ -151,10 +151,29 @@ describe('the app ↔ server bridge', () => {
       assert.equal(manifest.consoles.gba, 'mgba')
       let file = manifest.cores.mgba.files['android-arm64-v8a']
       assert.match(file.sha256, /^[0-9a-f]{64}$/)
-      // The test's data folder has no emulator files.
-      assert.equal(file.url, null)
-      assert.equal((await get(routes.emulators.file.href({ snapshot: manifest.snapshot, file: file.file }))).status, 404)
+      // The test's data folder has no emulator files: they'd come from the release.
+      assert.equal(file.url, routes.emulators.file.href({ snapshot: manifest.snapshot, file: file.file }))
       assert.equal((await get(`/emulators/${manifest.snapshot}/..%2Ftms.sqlite`)).status, 404)
+      assert.equal((await get(`/emulators/${manifest.snapshot}/unknown.zip`)).status, 404)
+
+      let real = globalThis.fetch
+      let asked: string[] = []
+      globalThis.fetch = (async (url: string) => {
+        asked.push(String(url))
+        return new Response(new Uint8Array(file.size))
+      }) as typeof fetch
+      try {
+        let [one, two] = await Promise.all([get(file.url), get(file.url)])
+        assert.equal(one.headers.get('Content-Length'), String(file.size))
+        for (let got of [one, two]) assert.equal(await got.arrayBuffer().then(() => 'whole', () => 'cut off'), 'cut off')
+      } finally {
+        globalThis.fetch = real
+      }
+      assert.equal(asked.length, 1)
+      assert.ok(asked[0].endsWith(`/${manifest.snapshot}/${file.file}`))
+      // It didn't work: not offered for a while.
+      let after = await (await get(routes.emulators.manifest.href())).json()
+      assert.equal(after.cores.mgba.files['android-arm64-v8a'].url, null)
     })
   })
 

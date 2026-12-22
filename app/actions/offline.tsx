@@ -32,7 +32,7 @@ import { preparedHeight } from '../data/video-size.ts'
 import { smallGuess } from '../ui/public/copy-size.ts'
 import { scaleAbove1080p } from '../data/settings.ts'
 import { buildOfflineApp } from '../offline/build.ts'
-import { emulatorFilePath, emulatorManifest } from '../media/emulators.ts'
+import { emulatorAvailable, emulatorFilePath, emulatorManifest, streamEmulator } from '../media/emulators.ts'
 import { profilesText } from '../media/profiles.ts'
 import type { OfflineApp } from '../offline/build.ts'
 import { routes } from '../routes.ts'
@@ -391,7 +391,7 @@ export const profilesAction = createAction(routes.profiles, () => {
 })
 
 // The emulators for the TMS apps (app/media/emulators.ts): the manifest with each file's address
-// on this server (null when this server doesn't have it), and the files.
+// on this server (null when this server doesn't have it and can't get it now), and the files.
 export const emulatorsController = createController(routes.emulators, {
   actions: {
     manifest() {
@@ -402,7 +402,7 @@ export const emulatorsController = createController(routes.emulators, {
         files: Object.fromEntries(
           Object.entries(entry.files).map(([platform, file]) => [
             platform,
-            { ...file, url: emulatorFilePath(manifest.snapshot, file.file) ? routes.emulators.file.href({ snapshot: manifest.snapshot, file: file.file }) : null },
+            { ...file, url: emulatorAvailable(manifest.snapshot, file.file) ? routes.emulators.file.href({ snapshot: manifest.snapshot, file: file.file }) : null },
           ]),
         ),
       })
@@ -415,7 +415,7 @@ export const emulatorsController = createController(routes.emulators, {
             files: Object.fromEntries(
               Object.entries(entry.files).map(([platform, file]) => [
                 platform,
-                { ...file, url: emulatorFilePath(manifest.snapshot, file.file) ? routes.emulators.file.href({ snapshot: manifest.snapshot, file: file.file }) : null },
+                { ...file, url: emulatorAvailable(manifest.snapshot, file.file) ? routes.emulators.file.href({ snapshot: manifest.snapshot, file: file.file }) : null },
               ]),
             ),
           },
@@ -425,7 +425,12 @@ export const emulatorsController = createController(routes.emulators, {
     },
     async file(context) {
       let full = emulatorFilePath(context.params.snapshot, context.params.file)
-      if (!full) return new Response('Not found', { status: 404, headers: CORS })
+      if (!full) {
+        let coming = await streamEmulator(context.params.snapshot, context.params.file).catch(() => 'failed' as const)
+        if (coming === 'failed') return new Response('TMS couldn’t get this emulator from the internet', { status: 502, headers: CORS })
+        if (!coming) return new Response('Not found', { status: 404, headers: CORS })
+        return new Response(coming.body, { headers: { ...CORS, 'Content-Type': 'application/zip', 'Content-Length': String(coming.size) } })
+      }
       // A snapshot never changes: cached for good.
       return createFileResponse(openLazyFile(full, { type: 'application/zip' }), context.request, {
         cacheControl: 'public, max-age=31536000, immutable',
