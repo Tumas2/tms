@@ -12,6 +12,9 @@ install -d /etc/containers/systemd /home/tms/tms/data /srv/media /srv/backups/tm
 unit=$(cat tms.container)
 # Devices the box hasn't got are left out (Podman won't start a container with a missing one).
 for dev in /dev/dri /dev/video11; do [ -e "$dev" ] || unit=$(printf '%s\n' "$unit" | grep -v "^AddDevice=$dev$"); done
+# The box's time zone by name: TMS suggests it in its setup (the file alone doesn't say the name).
+zone=$(timedatectl show -p Timezone --value 2>/dev/null || true)
+[ -n "$zone" ] && unit=$(printf '%s\n' "$unit" | sed "s#^Environment=PORT=4100.*#& TZ=$zone#")
 printf '%s\n' "$unit" > /etc/containers/systemd/tms.container
 install -m755 tms-update.sh /usr/local/bin/tms-update
 install -m644 tms-update.service tms-update.timer /etc/systemd/system/

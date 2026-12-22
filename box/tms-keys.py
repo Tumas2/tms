@@ -82,14 +82,6 @@ def read_json(path, default):
         return default
 
 
-def make_folder():
-    # The TV app writes here too, so the folder is its user's.
-    if not os.path.isdir(KEYS_DIR):
-        os.makedirs(KEYS_DIR, exist_ok=True)
-        user = pwd.getpwnam(USER)
-        os.chown(KEYS_DIR, user.pw_uid, user.pw_gid)
-
-
 def write_status(status):
     try:
         make_folder()
@@ -281,6 +273,23 @@ def job(action, value):
 
 # --- Main loop ---
 
+def make_folder():
+    """The folder shared with the TV app, with every folder on the way to it the user's own. This runs as root, and before
+    the app on a new box: folders it left as root's kept the app from saving anything, so it closed right away."""
+    user = pwd.getpwnam(USER)
+    path = user.pw_dir
+    if not KEYS_DIR.startswith(path + '/'):
+        os.makedirs(KEYS_DIR, exist_ok=True)
+        os.chown(KEYS_DIR, user.pw_uid, user.pw_gid)
+        return
+    for name in os.path.relpath(KEYS_DIR, path).split('/'):
+        path = os.path.join(path, name)
+        if not os.path.isdir(path):
+            os.mkdir(path)
+        if os.stat(path).st_uid == 0:
+            os.chown(path, user.pw_uid, user.pw_gid)
+
+
 def main():
     out = Output()
     devices = {}
@@ -289,6 +298,7 @@ def main():
     learning_until = 0.0
     next_scan = 0.0
     log(f'tms-keys: {KEYS_DIR}')
+    make_folder()
     while True:
         now = time.time()
         if now >= next_scan:

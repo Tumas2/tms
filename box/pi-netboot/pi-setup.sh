@@ -40,6 +40,8 @@ apt-get install -y -qq --no-install-recommends curl openssl
 curl -fsSL -o /usr/local/bin/tms-tv-update https://raw.githubusercontent.com/Tumas2/tms/main/box/tms-tv-update.sh
 chmod 755 /usr/local/bin/tms-tv-update
 tms-tv-update --now
+# The TV app's folder, the user's own: the remote buttons start first, as root.
+runuser -u tms -- mkdir -p /home/tms/.local/share/se.tums.tms/keys
 # It starts with the Pi.
 systemctl set-default graphical.target
 systemctl enable tms-tv tms-cec tms-keys
