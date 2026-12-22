@@ -1,6 +1,10 @@
 ---
 import Site from '../layouts/Site.astro';
 import Icon from '../components/Icon.astro';
+import Shot from '../components/Shot.astro';
+import home from '../assets/shots/home.webp';
+import tvFilm from '../assets/shots/tv-film.webp';
+import homePhone from '../assets/shots/home-phone.webp';
 
 const media = [
   { icon: 'movies', title: 'Movies', text: 'Posters, cast and genres found for you. Film series like James Bond grouped together.' },
@@ -48,7 +52,8 @@ const chores = [
   </section>
 
   <section class="wrap section">
-    <div class="shot">Screenshot coming: the TMS home screen</div>
+    <Shot src={home} alt="The TMS home screen: what you were watching, and what was added last." first wide />
+    <p class="note">The films, shows, music and games in the pictures are made up.</p>
   </section>
 
   <section class="wrap section" aria-labelledby="how">
@@ -88,7 +93,7 @@ const chores = [
         ))}
       </ul>
     </div>
-    <div class="shot square">Screenshot coming: phone and TV side by side</div>
+    <Shot src={tvFilm} alt="A half-watched film in the TV view, with Resume picked." front={homePhone} frontAlt="The same film under Continue on a phone." />
   </section>
 
   <section class="wrap section split">

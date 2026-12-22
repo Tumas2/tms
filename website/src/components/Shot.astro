@@ -1,0 +1,73 @@
+---
+// A screenshot from src/assets/shots. `phone` draws a phone around an upright one. Over a wide picture, a phone picture can
+// stand in front: <Shot src={tv} alt="…" front={phone} frontAlt="…" />
+import type { ImageMetadata } from 'astro';
+import { Image } from 'astro:assets';
+
+interface Props {
+  src: ImageMetadata;
+  alt: string;
+  phone?: boolean;
+  front?: ImageMetadata;
+  frontAlt?: string;
+  // The first picture on a page: loaded right away.
+  first?: boolean;
+  // Across the page, not half of it.
+  wide?: boolean;
+}
+
+const { src, alt, phone, front, frontAlt = '', first, wide } = Astro.props;
+const loading = first ? 'eager' : 'lazy';
+const phoneWidths = { widths: [300, 600], sizes: '300px' };
+const screenWidths = wide
+  ? { widths: [800, 1200, 1800, 2400], sizes: '(max-width: 1280px) 100vw, 1200px' }
+  : { widths: [600, 900, 1200, 1800], sizes: '(max-width: 760px) 100vw, 580px' };
+---
+{phone ? (
+  <div class="phone-alone"><Image {src} {alt} {loading} {...phoneWidths} class="phone" /></div>
+) : front ? (
+  <div class="pair">
+    <Image {src} {alt} {loading} {...screenWidths} class="screen" />
+    <Image src={front} alt={frontAlt} {loading} {...phoneWidths} class="phone" />
+  </div>
+) : (
+  <Image {src} {alt} {loading} {...screenWidths} class="screen" />
+)}
+
+<style>
+  img {
+    display: block;
+    height: auto;
+  }
+  .screen {
+    width: 100%;
+    border-radius: 12px;
+    outline: 1px solid var(--control);
+  }
+  .phone {
+    width: 280px;
+    max-width: 75%;
+    border: 8px solid #2b2d33;
+    border-radius: 34px;
+    background: #2b2d33;
+  }
+  .phone-alone {
+    display: flex;
+    justify-content: center;
+  }
+  .pair {
+    position: relative;
+    padding: 0 0 12% 0;
+  }
+  .pair .screen {
+    width: 94%;
+  }
+  .pair .phone {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 27%;
+    border-width: 5px;
+    border-radius: 20px;
+  }
+</style>

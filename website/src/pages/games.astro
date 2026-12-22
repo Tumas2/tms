@@ -1,6 +1,9 @@
 ---
 import Site from '../layouts/Site.astro';
 import Icon from '../components/Icon.astro';
+import Shot from '../components/Shot.astro';
+import games from '../assets/shots/games.webp';
+import saveStates from '../assets/shots/save-states.webp';
 
 const browser = ['Game Boy', 'Game Boy Color', 'Game Boy Advance', 'NES', 'Super Nintendo', 'Nintendo 64', 'Master System', 'Mega Drive', 'Game Gear'];
 const apps = ['Nintendo DS', 'PlayStation'];
@@ -28,7 +31,7 @@ const ways = [
         <a href="/docs/library/games/" class="btn quiet">Read the games docs</a>
       </div>
     </div>
-    <div class="shot square">Screenshot coming: a console's games</div>
+    <Shot src={games} alt="The games of one console, with their covers." first />
   </section>
 
   <section class="wrap section">
@@ -70,7 +73,7 @@ const ways = [
         <li><Icon name="check" /><span><b>Backed up every night</b> <span class="muted">with the rest of TMS.</span></span></li>
       </ul>
     </div>
-    <div class="shot square">Screenshot coming: save-state slots with pictures</div>
+    <Shot src={saveStates} alt="A game's save states from the phone and the TV, each with a picture." />
   </section>
 
   <section class="wrap section">

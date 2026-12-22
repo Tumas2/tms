@@ -1,6 +1,10 @@
 ---
 import Site from '../layouts/Site.astro';
 import Icon from '../components/Icon.astro';
+import Shot from '../components/Shot.astro';
+import album from '../assets/shots/album.webp';
+import editSong from '../assets/shots/edit-song.webp';
+import playerPhone from '../assets/shots/player-phone.webp';
 
 const listen = [
   { icon: 'queue', title: 'One queue, every device', text: 'Pick up exactly where you were, on your phone, your computer or the TV.' },
@@ -36,7 +40,7 @@ const tidy = [
         <a href="/docs/library/music/" class="btn quiet">Read the music docs</a>
       </div>
     </div>
-    <div class="shot square">Screenshot coming: an album page</div>
+    <Shot src={album} alt="An album with its cover and songs." first />
   </section>
 
   <section class="wrap section">
@@ -50,7 +54,7 @@ const tidy = [
   </section>
 
   <section class="wrap section split">
-    <div class="shot square">Screenshot coming: editing a song's details</div>
+    <Shot src={editSong} alt="Editing a song's title, artist, album and year." />
     <div class="section-head">
       <h2>Your files stay in charge</h2>
       <p class="lead">No import step: drop music in a folder and it's there.</p>
@@ -81,7 +85,7 @@ const tidy = [
         <li><Icon name="phone" /><span><b>Plays with the screen off,</b> <span class="muted">with controls on the lock screen and over Bluetooth.</span></span></li>
       </ul>
     </div>
-    <div class="shot square">Screenshot coming: the player on a phone</div>
+    <Shot src={playerPhone} alt="An album on a phone, with a song playing at the bottom." phone />
   </section>
 
   <section class="wrap strip">

@@ -19,6 +19,8 @@ under the same licence.
 - Music: [MusicBrainz](https://musicbrainz.org), the [Cover Art Archive](https://coverartarchive.org) and
   [AcoustID](https://acoustid.org)
 
+The films, shows, music and games in this website's pictures are made up.
+
 ## The server and the apps
 
 | Project | Used for | Licence |

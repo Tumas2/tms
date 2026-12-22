@@ -1,6 +1,8 @@
 ---
 import Site from '../layouts/Site.astro';
 import Icon from '../components/Icon.astro';
+import Shot from '../components/Shot.astro';
+import tvHome from '../assets/shots/tv-home.webp';
 
 const screens = [
   { icon: 'browser', title: 'Any web browser', text: "Type the server's address and you're in. Works on computers, tablets and phones, iPhones too." },
@@ -77,6 +79,7 @@ const offline = [
       <h2 id="screens">Every screen you have</h2>
       <p class="lead">Start a film on the TV and finish it in bed on your phone. TMS remembers where you stopped, and shows what is playing on your other devices.</p>
     </div>
+    <Shot src={tvHome} alt="The TV view: bigger, with a clear frame around what the remote has picked." wide />
     <div class="tiles wide">
       {screens.map((s) => (
         <div class="tile"><Icon name={s.icon} /><h3>{s.title}</h3><p>{s.text}</p></div>
