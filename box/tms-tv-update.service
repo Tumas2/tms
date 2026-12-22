@@ -1,0 +1,9 @@
+# Runs box/tms-tv-update.sh (/usr/local/bin/tms-tv-update): the newest TV app, when nothing plays.
+[Unit]
+Description=TMS: update the TV app
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/tms-tv-update

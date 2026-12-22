@@ -1,11 +1,10 @@
 #!/bin/bash
-# On a Pi test box (after setup.sh), as root: what the TMS app in TV mode needs. Run from the
-# server: ssh <pi> bash -s < box/pi-netboot/pi-setup.sh
-# then copy the app (native/linux/build-pi.sh) to /usr/local/bin/tms, tms-cec.sh to /usr/local/bin/tms-cec,
-# tms-usb-mount.sh to /usr/local/bin/tms-usb-mount, 90-tms-usb.rules to /etc/udev/rules.d, and tms-tv.service and
-# tms-cec.service to /etc/systemd/system; tms-keys.py to /usr/local/bin/tms-keys and tms-keys.service too.
+# Makes a Raspberry Pi with Raspberry Pi OS Lite (64-bit) a TMS box, as root: what the TMS app in TV mode needs, and the app
+# itself with the box's scripts and services (box/tms-tv-update.sh, from the newest release; it keeps itself up to date).
+# The Pi's user must be called tms. Over the network: ssh <pi> sudo bash -s < box/pi-netboot/pi-setup.sh
 # A box with its own TMS: box/podman/setup.sh runs TMS with Podman.
 set -euo pipefail
+id tms >/dev/null 2>&1 || { echo "The Pi's user must be called tms (set it in Raspberry Pi Imager)" >&2; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 # The web engine, cage (one app full screen), mpv, video plugins, fonts (CJK for game names).
@@ -29,7 +28,6 @@ printf '[connection]\nwifi.powersave = 2\n' > /etc/NetworkManager/conf.d/90-tms-
 # USB drives mount by themselves under /media (tms-usb-mount.sh, 90-tms-usb.rules), and the media
 # folder setup makes its folders in (TMS_MEDIA_HOME, /srv/media) belongs to the tms user.
 mkdir -p /srv/media && chown 1000:1000 /srv/media
-[ -f /usr/local/bin/tms-usb-mount ] && [ -f /etc/udev/rules.d/90-tms-usb.rules ] && udevadm control --reload
 # The TV's remote over HDMI-CEC (tms-cec.sh): cec-ctl and ir-keytable.
 apt-get install -y -qq --no-install-recommends v4l-utils ir-keytable
 # Remote buttons (tms-keys.py): python3, and the button names from linux-libc-dev.
@@ -37,8 +35,12 @@ apt-get install -y -qq --no-install-recommends python3 linux-libc-dev
 # Keep the system log across restarts (journald trims it by itself), so problems can be looked into afterwards.
 mkdir -p /etc/systemd/journald.conf.d /var/log/journal
 printf '[Journal]\nStorage=persistent\n' > /etc/systemd/journald.conf.d/90-tms-persistent.conf
-# The TV app starts with the Pi (after tms-tv.service is copied in).
+# The app, and the box's scripts, services and rules.
+apt-get install -y -qq --no-install-recommends curl openssl xxd
+curl -fsSL -o /usr/local/bin/tms-tv-update https://raw.githubusercontent.com/Tumas2/tms/main/box/tms-tv-update.sh
+chmod 755 /usr/local/bin/tms-tv-update
+tms-tv-update --now
+# It starts with the Pi.
 systemctl set-default graphical.target
-[ -f /etc/systemd/system/tms-tv.service ] && systemctl enable tms-tv
-[ -f /etc/systemd/system/tms-cec.service ] && systemctl enable tms-cec
-[ -f /etc/systemd/system/tms-keys.service ] && systemctl enable tms-keys
+systemctl enable tms-tv tms-cec tms-keys
+echo "Done. Restart the Pi: sudo reboot"

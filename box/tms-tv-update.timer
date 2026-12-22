@@ -1,0 +1,10 @@
+[Unit]
+Description=TMS: look for a newer TV app at night
+
+[Timer]
+# A few tries, in case something plays.
+OnCalendar=*-*-* 04..06:00/30
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

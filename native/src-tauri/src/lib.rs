@@ -1,3 +1,5 @@
+#[cfg(target_os = "android")]
+mod android_update;
 mod audio;
 // Run by Android's SyncWorker; elsewhere only its tests
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
@@ -415,6 +417,11 @@ fn desktop_games_script() -> String {
 
 #[cfg(not(desktop))]
 fn desktop_games_script() -> String {
+  // The phone's extra: updating itself.
+  #[cfg(target_os = "android")]
+  if android_update::offered() {
+    return android_update::SCRIPT.to_string();
+  }
   String::new()
 }
 
@@ -578,6 +585,8 @@ pub fn run() {
       desktop::app_settings::app_settings,
       #[cfg(desktop)]
       desktop::app_update::app_update,
+      #[cfg(target_os = "android")]
+      android_update::app_update,
       #[cfg(desktop)]
       desktop::profile::profile_info
     ])

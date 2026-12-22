@@ -1,10 +1,10 @@
 import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { errorText } from './client.ts'
+import { deviceWord, errorText } from './client.ts'
 
-// "There's a new version of the TMS app" in the desktop app, which looks for one itself (tmsApp.update,
-// native/src-tauri/src/desktop/app_update.rs). "Not now" hides that version. Nothing in a browser.
+// "There's a new version of the TMS app" in the phone and desktop apps, which look for one themselves (tmsApp.update,
+// native/src-tauri/src/android_update.rs and desktop/app_update.rs). "Not now" hides that version. Nothing in a browser.
 
 const RELEASES = 'https://github.com/Tumas2/tms/releases/latest'
 const DISMISSED_KEY = 'tms-app-update-dismissed'
@@ -17,12 +17,13 @@ interface NewVersion {
 
 interface UpdateApi {
   check(): Promise<NewVersion | null>
-  install(): Promise<void>
+  // The desktop app closes and opens again; on Android it comes back when the phone has asked whether to install it.
+  install(): Promise<unknown>
 }
 
 export const AppUpdate = clientEntry(import.meta.url, function AppUpdate(handle: Handle) {
   let found: NewVersion | null = null
-  let state: 'offered' | 'installing' | 'hidden' = 'offered'
+  let state: 'offered' | 'installing' | 'asked' | 'hidden' = 'offered'
   let problem: string | null = null
   let api = () => (window as { tmsApp?: { update?: UpdateApi } }).tmsApp?.update
 
@@ -43,6 +44,8 @@ export const AppUpdate = clientEntry(import.meta.url, function AppUpdate(handle:
     handle.update()
     try {
       await api()?.install()
+      state = 'asked'
+      handle.update()
     } catch (error) {
       state = 'offered'
       problem = errorText(error, 'The update didn’t work')
@@ -52,10 +55,24 @@ export const AppUpdate = clientEntry(import.meta.url, function AppUpdate(handle:
 
   return () => {
     if (!found || state === 'hidden') return null
+    if (state === 'asked') {
+      return (
+        <div class="bridge-banner notice" role="status">
+          <span>
+            Your {deviceWord()} asks whether to install it. TMS closes for the update; open it again after. Downloads stay.
+          </span>
+          <button type="button" class="link-button" mix={on('click', () => void install())}>
+            Ask again
+          </button>
+        </div>
+      )
+    }
     if (state === 'installing') {
       return (
         <div class="bridge-banner notice" role="status">
-          Updating the TMS app to {found.version}. It closes and opens again by itself.
+          {deviceWord() === 'phone' || deviceWord() === 'tablet'
+            ? `Downloading the TMS app ${found.version}…`
+            : `Updating the TMS app to ${found.version}. It closes and opens again by itself.`}
         </div>
       )
     }

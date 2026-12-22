@@ -12,4 +12,6 @@ if wget -qO- --post-data= http://localhost:4100/api/update 2>/dev/null | grep -q
     systemctl restart tms
     podman image prune -f >/dev/null
   fi
+  # A box with the TV app: that one too.
+  if [ -f /etc/systemd/system/tms-tv-update.service ]; then systemctl start --no-block tms-tv-update; fi
 fi

@@ -1,4 +1,4 @@
-# The TMS app in TV mode on a Pi test box: cage shows it full screen on tty1.
+# The TMS app in TV mode on a Raspberry Pi: cage shows it full screen on tty1.
 [Unit]
 Description=TMS TV app (cage + the TMS app in TV mode)
 After=systemd-user-sessions.service
@@ -19,7 +19,7 @@ Environment=XDG_SESSION_TYPE=wayland
 # The app uses the TMS it remembers, or asks (its server list; on a test network the search may not
 # reach the server, so type its address there once). TMS_SERVER=http://<server>:4100 forces one, for testing.
 # A box with its own TMS: TMS_DEFAULT_SERVER=http://localhost:4100 opens it until another is picked.
-Environment=TMS_TEST_DIR=/tmp/at
+# Changes go in a drop-in (systemctl edit tms-tv).
 Environment=TMS_DISPLAY=cage
 ExecStart=/usr/bin/cage -s -- /usr/local/bin/tms --tv
 Restart=always

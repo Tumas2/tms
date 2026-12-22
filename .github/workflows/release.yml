@@ -221,7 +221,19 @@ jobs:
         run: |
           bash native/linux/build-pi.sh
           mkdir -p out
-          tar czf out/TMS-tv-raspberry-pi.tar.gz -C native/src-tauri/target-pi/aarch64-unknown-linux-gnu/release tms
+          bash box/pack-tv.sh native/src-tauri/target-pi/aarch64-unknown-linux-gnu/release/tms out/TMS-tv-raspberry-pi.tar.gz
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # Boxes check the signature before they update themselves (box/tms-tv-update.sh).
+      - name: Sign
+        working-directory: native
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          npm ci
+          npx tauri signer sign --app-version "${{ needs.version.outputs.version }}" ../out/TMS-tv-raspberry-pi.tar.gz
       - uses: actions/upload-artifact@v4
         with:
           name: pi
@@ -245,7 +257,7 @@ jobs:
           path: files
           merge-multiple: true
 
-      # What installed desktop apps read to see whether there's a newer version.
+      # What installed apps read to see whether there's a newer version. Android checks the APK's own signature.
       - name: latest.json
         run: |
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION"
@@ -256,9 +268,11 @@ jobs:
           jq -n --arg version "$VERSION" --rawfile notes "$notes" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg base "$base" \
             --rawfile win files/TMS-windows-setup.exe.sig --rawfile lin files/TMS-linux.AppImage.sig \
             '{version: $version, notes: $notes, pub_date: $date, platforms: {
+              "android": {signature: "", url: "\($base)/tms.apk"},
               "windows-x86_64": {signature: $win, url: "\($base)/TMS-windows-setup.exe"},
               "linux-x86_64": {signature: $lin, url: "\($base)/TMS-linux.AppImage"}}}' > files/latest.json
-          rm files/*.sig
+          # The Pi's stays: boxes fetch it with the file.
+          rm files/TMS-windows-setup.exe.sig files/TMS-linux.AppImage.sig
           ls -l files
 
       - name: Trial (a draft, only for the owner)
