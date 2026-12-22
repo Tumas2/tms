@@ -37,7 +37,9 @@ TMS is a [Remix 3](https://remix.run) app on Node 24 with SQLite, run in a conta
 ./dev.sh npm test # the tests
 ```
 
-A push to the `release` branch builds the container image (ghcr.io/tumas2/tms) and the Android app with GitHub Actions.
+A release has one version number for everything (`version` in `package.json`). A pushed tag `v<version>` makes GitHub Actions build the
+container image (ghcr.io/tumas2/tms) and the apps for Android, Windows, Linux and the Raspberry Pi, and publish them together; see
+`.github/workflows/release.yml`.
 
 ## License
 

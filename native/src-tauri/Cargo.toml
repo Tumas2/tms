@@ -3,8 +3,8 @@ name = "tms"
 version = "0.1.0"
 description = "TMS media server app"
 authors = ["Thomas Karlsson"]
-license = ""
-repository = ""
+license = "AGPL-3.0-only"
+repository = "https://github.com/Tumas2/tms"
 edition = "2024"
 rust-version = "1.90"
 
@@ -39,6 +39,7 @@ jni = "0.21"
 base64 = "0.22"
 sha2 = "0.10"
 flate2 = "1"
+tauri-plugin-updater = "2"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]

@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "TMS",
-  "version": "0.1.0",
+  "version": "../../package.json",
   "identifier": "se.tums.tms",
   "build": {
     "frontendDist": "../www"
@@ -37,6 +37,17 @@
     "linux": {
       "appimage": {
         "bundleMediaFramework": true
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/Tumas2/tms/releases/latest/download/latest.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU5RUM2MUNBMUZBQTNCRDgKUldUWU82b2Z5bUhzV1ZtS0M4M1NTWkZ5V3NpcnFneXhXQWtRVG1VMnY3ZFBuV0ZiT3NKM1F1TmQK",
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

@@ -11,6 +11,7 @@ import { MiniPlayer } from './public/player-ui.tsx'
 import { QueuesButton, QueuesPanel } from './public/queues.tsx'
 import { SearchKey } from './public/search-key.tsx'
 import { BoxLink } from './public/box.tsx'
+import { AppUpdate } from './public/app-update.tsx'
 import { BridgeNotice } from './public/bridge-notice.tsx'
 import { DeviceSheet } from './public/device.tsx'
 import type { ServerBridge } from './public/bridge.ts'
@@ -223,6 +224,7 @@ export function Shell(handle: Handle<ShellProps>) {
             )}
             {live && live.length > 0 && built && <LiveReload watch={live} built={built} />}
             {bridge && <BridgeNotice server={bridge} manageUpdates={routes.manage.updates.href()} />}
+            {bridge && <AppUpdate />}
             {bridge && <DeviceSheet listUrl={routes.devicesApi.list.href()} saveUrl={routes.devicesApi.save.href({ deviceId: 'DEVICE' })} />}
             {children}
             {up && <span hidden data-up={up} />}

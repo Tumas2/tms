@@ -1,48 +1,280 @@
-# Builds the server image when the release branch changes, for PCs (amd64) and Raspberry Pis
-# (arm64), and stores it on GitHub: ghcr.io/<owner>/tms:latest, plus a tag per commit.
-# Installs pick up "latest" with their nightly update.
-name: Release image
+# A release: everything TMS offers, built from one commit with one version number (package.json), on one page:
+#   - the server's image for PCs (amd64) and Raspberry Pis (arm64): ghcr.io/<owner>/tms:<version> and :latest, which
+#     installs pick up with their nightly update
+#   - the apps for Android, Windows and Linux, and the TV app for a Raspberry Pi
+# Nothing is published unless every build worked.
+#
+# To release: set "version" in package.json, write releases/<version>.md (what's new), push both to main, then push the
+# tag v<version>. Run by hand (workflow_dispatch) it's a trial: everything is built, the files go on a draft release that
+# only the repository's owner sees, and no image is published.
+name: Release
 
 on:
   push:
-    branches: [release]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
   contents: read
-  packages: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  image:
+  version:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      image: ${{ steps.version.outputs.image }}
+      trial: ${{ steps.version.outputs.trial }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Image name (lowercase, as the registry wants)
-        id: name
+      - id: version
+        env:
+          TRIAL: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
-          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-          echo "version=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          version=$(jq -r .version package.json)
+          if [ "$TRIAL" != true ]; then
+            [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::The tag $GITHUB_REF_NAME isn't package.json's version, $version"; exit 1; }
+            [ -s "releases/$version.md" ] || { echo "::error::releases/$version.md (what's new) is missing"; exit 1; }
+          fi
+          {
+            echo "version=$version"
+            echo "trial=$TRIAL"
+            # Lowercase, as the registry wants.
+            echo "image=ghcr.io/${GITHUB_REPOSITORY,,}"
+          } >> "$GITHUB_OUTPUT"
 
+  image:
+    needs: version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
-
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
+      # Not "latest" yet: that's the last step, once everything else is built.
       - uses: docker/build-push-action@v6
         with:
           context: .
           file: Containerfile
           target: prod
           platforms: linux/amd64,linux/arm64
-          push: true
-          build-args: TMS_VERSION=${{ steps.name.outputs.version }}
-          tags: |
-            ${{ steps.name.outputs.image }}:latest
-            ${{ steps.name.outputs.image }}:${{ steps.name.outputs.version }}
+          push: ${{ needs.version.outputs.trial != 'true' }}
+          build-args: TMS_VERSION=${{ needs.version.outputs.version }}
+          tags: ${{ needs.version.outputs.image }}:${{ needs.version.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: native/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native/src-tauri -> target
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Android NDK
+        run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - run: npm ci
+
+      # Without the key a phone wouldn't take it as an update, so no release without it.
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE" ] || { echo "::error::No signing key in the secrets"; exit 1; }
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/tms-release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/tms-release.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > src-tauri/gen/android/keystore.properties
+
+      # versionCode comes from the version (0.2.1 → 2001), so it goes up with every release.
+      - name: Build
+        run: |
+          npx tauri android build --apk --target aarch64 --target x86_64
+          mkdir -p "$RUNNER_TEMP/out"
+          cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk "$RUNNER_TEMP/out/tms.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: native
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: native/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native/src-tauri -> target
+      - run: npm ci
+      # The .sig next to the installer is what installed apps check before updating themselves.
+      - name: Build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          npx tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":true}}'
+          mkdir -p out
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe out/TMS-windows-setup.exe
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe.sig out/TMS-windows-setup.exe.sig
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: native/out/
+          if-no-files-found: error
+
+  linux:
+    needs: version
+    # The oldest Ubuntu with what the app needs, so it runs on older systems too.
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+      - name: Libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libdbus-1-dev \
+            patchelf rpm file xdg-utils gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
+            gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-tools libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: native/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native/src-tauri -> target
+      - run: npm ci
+      - name: Build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          npx tauri build --bundles appimage,deb,rpm --config '{"bundle":{"createUpdaterArtifacts":true}}'
+          mkdir -p out
+          cp src-tauri/target/release/bundle/appimage/*.AppImage out/TMS-linux.AppImage
+          cp src-tauri/target/release/bundle/appimage/*.AppImage.sig out/TMS-linux.AppImage.sig
+          cp src-tauri/target/release/bundle/deb/*.deb out/TMS-linux.deb
+          cp src-tauri/target/release/bundle/rpm/*.rpm out/TMS-linux.rpm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: native/out/
+          if-no-files-found: error
+
+  # The TV app for a Raspberry Pi with Raspberry Pi OS (box/), built on a PC in a container.
+  pi:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          bash native/linux/build-pi.sh
+          mkdir -p out
+          tar czf out/TMS-tv-raspberry-pi.tar.gz -C native/src-tauri/target-pi/aarch64-unknown-linux-gnu/release tms
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pi
+          path: out/
+          if-no-files-found: error
+
+  publish:
+    needs: [version, image, android, windows, linux, pi]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+      IMAGE: ${{ needs.version.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+
+      # What installed desktop apps read to see whether there's a newer version.
+      - name: latest.json
+        run: |
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION"
+          notes="releases/$VERSION.md"
+          [ -f "$notes" ] || echo "TMS $VERSION" > "$RUNNER_TEMP/notes.md"
+          [ -f "$notes" ] || notes="$RUNNER_TEMP/notes.md"
+          echo "NOTES=$notes" >> "$GITHUB_ENV"
+          jq -n --arg version "$VERSION" --rawfile notes "$notes" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg base "$base" \
+            --rawfile win files/TMS-windows-setup.exe.sig --rawfile lin files/TMS-linux.AppImage.sig \
+            '{version: $version, notes: $notes, pub_date: $date, platforms: {
+              "windows-x86_64": {signature: $win, url: "\($base)/TMS-windows-setup.exe"},
+              "linux-x86_64": {signature: $lin, url: "\($base)/TMS-linux.AppImage"}}}' > files/latest.json
+          rm files/*.sig
+          ls -l files
+
+      - name: Trial (a draft, only for the owner)
+        if: needs.version.outputs.trial == 'true'
+        run: gh release create "trial-$GITHUB_RUN_NUMBER" files/* --draft --target "$GITHUB_SHA" --title "Trial of $VERSION" --notes-file "$NOTES"
+
+      - uses: docker/login-action@v3
+        if: needs.version.outputs.trial != 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The page first (as a draft until every file is on it), then the image everyone's TMS updates to.
+      - name: Publish
+        if: needs.version.outputs.trial != 'true'
+        run: |
+          gh release create "v$VERSION" files/* --draft --verify-tag --title "TMS $VERSION" --notes-file "$NOTES"
+          gh release edit "v$VERSION" --draft=false --latest
+          docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:$VERSION"
+          # Pages from before 0.2.0 send people to this address for the Android app.
+          gh release upload app-latest files/tms.apk --clobber || true

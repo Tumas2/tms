@@ -8,7 +8,7 @@ import type { BridgeResult, ServerBridge } from './bridge.ts'
 // when it can't work, a banner when the app only lacks the newest things. In a plain browser nothing
 // shows: the pages and the server always match there.
 
-const APP_DOWNLOAD = 'https://github.com/Tumas2/tms/releases/download/app-latest/tms.apk'
+const APP_DOWNLOAD = 'https://github.com/Tumas2/tms/releases/latest/download/tms.apk'
 const DISMISSED_KEY = 'tms-bridge-dismissed'
 
 interface Client {

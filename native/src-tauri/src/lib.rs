@@ -40,10 +40,11 @@ const LOCAL_ORIGIN: &str = "tauri://localhost";
 const BRIDGE: (u32, u32) = (1, 1);
 
 /// What server pages and the offline pages may call (window.tmsApp.downloads and .games)
-const REMOTE_PERMISSIONS: [&str; 25] = [
+const REMOTE_PERMISSIONS: [&str; 26] = [
   "allow-audio",
   "allow-sync-now",
   "allow-app-settings",
+  "allow-app-update",
   "allow-profile-info",
   "allow-box-call",
   "allow-downloads-list",
@@ -402,6 +403,9 @@ fn desktop_games_script() -> String {
   let mut script = String::new();
   script.push_str(desktop::app_settings::SCRIPT);
   script.push_str(desktop::profile::SCRIPT);
+  if desktop::app_update::offered() {
+    script.push_str(desktop::app_update::SCRIPT);
+  }
   if desktop::tv_mode() {
     script.push_str(" app.box = Object.assign(app.box || {}, { games: app.games });");
     script.push_str(desktop::box_api::SCRIPT);
@@ -573,6 +577,8 @@ pub fn run() {
       #[cfg(desktop)]
       desktop::app_settings::app_settings,
       #[cfg(desktop)]
+      desktop::app_update::app_update,
+      #[cfg(desktop)]
       desktop::profile::profile_info
     ])
     .setup(|app| {
@@ -587,6 +593,7 @@ pub fn run() {
       std::fs::create_dir_all(&app_data)?;
       #[cfg(desktop)]
       {
+        app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
         desktop::games::setup(app.handle())?;
         desktop::test_channel::start(app.handle());
         desktop::setup_tv(app.handle());

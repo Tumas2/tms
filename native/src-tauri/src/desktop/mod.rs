@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 pub mod app_settings;
+pub mod app_update;
 pub mod box_api;
 #[cfg(windows)]
 pub mod embed_windows;

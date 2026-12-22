@@ -29,6 +29,7 @@ fn main() {
     "audio",
     "box_call",
     "app_settings",
+    "app_update",
     "profile_info",
   ])))
   .expect("failed to run tauri-build");

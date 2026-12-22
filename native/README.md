@@ -86,4 +86,4 @@ The emulator can't see mDNS on the LAN (it's behind NAT). Test finding the serve
 - The emulator's storage fills up: `adb shell pm trim-caches 2G` and remove test games before installing.
 
 ## Releases
-`.github/workflows/android.yml` builds a signed release APK when the `release` branch is pushed, as the `app-latest` GitHub release (`tms.apk`). The signing key is kept in GitHub secrets: without it the app can't be updated.
+`.github/workflows/release.yml` builds the signed APK, the Windows installer, the Linux AppImage, deb and rpm, and the Raspberry Pi's TV app for every release (see the top of that file). The keys are kept in GitHub secrets: the Android key (`ANDROID_…`) and the desktop apps' update key (`TAURI_SIGNING_…`; the installed apps refuse updates signed with another). The Windows and AppImage versions update themselves (`src/desktop/app_update.rs`).
