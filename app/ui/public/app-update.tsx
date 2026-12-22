@@ -17,7 +17,8 @@ interface NewVersion {
 
 interface UpdateApi {
   check(): Promise<NewVersion | null>
-  // The desktop app closes and opens again; on Android it comes back when the phone has asked whether to install it.
+  // The desktop app closes and opens again; on Android it comes back when the phone has asked whether to install it, or
+  // the app closes for the update without a question.
   install(): Promise<unknown>
 }
 
@@ -71,7 +72,7 @@ export const AppUpdate = clientEntry(import.meta.url, function AppUpdate(handle:
       return (
         <div class="bridge-banner notice" role="status">
           {deviceWord() === 'phone' || deviceWord() === 'tablet'
-            ? `Downloading the TMS app ${found.version}…`
+            ? `Downloading the TMS app ${found.version}… TMS closes when it’s installed; open it again after.`
             : `Updating the TMS app to ${found.version}. It closes and opens again by itself.`}
         </div>
       )

@@ -1,6 +1,6 @@
 //! The Android app updating itself: like the desktop app (desktop/app_update.rs), from the newest release's latest.json.
-//! The APK is downloaded to the app's cache and handed to Android (AppUpdate.kt), which asks before installing it and
-//! only takes one signed with the same key. Not a debug build, unless it was built with TMS_UPDATE_URL (to try updating).
+//! The APK is downloaded to the app's cache and handed to Android (AppUpdate.kt), which only takes one signed
+//! with the same key, and asks before installing it when it wants to (always before Android 12). Not a debug build, unless it was built with TMS_UPDATE_URL (to try updating).
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -10,7 +10,8 @@ use tauri::{AppHandle, Manager, State, Webview};
 
 use crate::{fetch, require_trusted, AppState, KeepAlive};
 
-/// The page's side, as in the desktop app. install() comes back once Android has been asked.
+/// The page's side, as in the desktop app. install() comes back once Android has asked; without a
+/// question the app just closes for the update.
 pub const SCRIPT: &str = r#"
   app.update = {
     check: () => invoke('app_update', { install: false }),
