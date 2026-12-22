@@ -35,7 +35,7 @@ curl -fsSL --retry 3 -o "$work/sig" "$releases/download/v$new/$file.sig"
 # line signs the comment, which says the version, so an old release can't be passed off as a new one.
 check() {
   base64 -d "$work/sig" > "$work/minisig"
-  { printf '302a300506032b6570032100' | xxd -r -p; printf '%s' "$key" | base64 -d | tail -c 32; } > "$work/key.der"
+  { printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; printf '%s' "$key" | base64 -d | tail -c 32; } > "$work/key.der"
   sed -n 2p "$work/minisig" | base64 -d > "$work/signature"
   [ "$(head -c 2 "$work/signature")" = ED ] || return 1
   tail -c 64 "$work/signature" > "$work/file.sig"

@@ -36,7 +36,7 @@ apt-get install -y -qq --no-install-recommends python3 linux-libc-dev
 mkdir -p /etc/systemd/journald.conf.d /var/log/journal
 printf '[Journal]\nStorage=persistent\n' > /etc/systemd/journald.conf.d/90-tms-persistent.conf
 # The app, and the box's scripts, services and rules.
-apt-get install -y -qq --no-install-recommends curl openssl xxd
+apt-get install -y -qq --no-install-recommends curl openssl
 curl -fsSL -o /usr/local/bin/tms-tv-update https://raw.githubusercontent.com/Tumas2/tms/main/box/tms-tv-update.sh
 chmod 755 /usr/local/bin/tms-tv-update
 tms-tv-update --now
