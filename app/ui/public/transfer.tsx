@@ -17,6 +17,13 @@ export interface ExportItemInfo {
   files: { v: FileVersions; b: FileBytes }[]
 }
 
+export interface ExportDrive {
+  path: string
+  name: string
+  free: number
+  exports: { name: string; titles: string[]; bytes: number | null }[]
+}
+
 export interface ExportRow {
   // A movie's item id, or a show's collection id.
   id: string
@@ -95,13 +102,92 @@ function Problems(handle: Handle<{ list: string[] }>) {
     )
 }
 
+// The exports on the drive picked, each with Delete.
+function OnTheDrive(handle: Handle<{ drive: ExportDrive }>) {
+  let asking: string | null = null
+  let deleting = false
+  let problem: string | null = null
+
+  async function remove(name: string) {
+    deleting = true
+    problem = null
+    handle.update()
+    let response = await fetch('/api/export/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ drive: handle.props.drive.path, name }),
+    }).catch(() => null)
+    // The page again: the free space and what's on the drive changed.
+    if (response?.ok) return location.reload()
+    deleting = false
+    problem = ((await response?.json().catch(() => null)) as { error?: string } | null)?.error ?? 'It wasn’t deleted.'
+    handle.update()
+  }
+
+  return () => {
+    let { drive } = handle.props
+    if (drive.exports.length === 0) return null
+    return (
+      <>
+        <h3>Already on it</h3>
+        <ul class="rows">
+          {drive.exports.map((e) => (
+            <li key={e.name} class="row" style="flex-wrap: wrap">
+              <span class="row-main">
+                <strong>{e.titles.length === 0 ? 'Not finished' : e.titles.length <= 2 ? e.titles.join(', ') : `${e.titles[0]} and ${e.titles.length - 1} more`}</strong>
+                <span class="muted">
+                  {e.name}
+                  {e.bytes !== null && ` · ${formatSize(e.bytes)}`}
+                </span>
+              </span>
+              {asking === e.name ? (
+                <span class="row-side">
+                  <button type="button" class="primary" disabled={deleting} mix={on('click', () => void remove(e.name))}>
+                    {deleting ? 'Deleting…' : 'Yes, delete it'}
+                  </button>
+                  <button
+                    type="button"
+                    class="quiet"
+                    disabled={deleting}
+                    mix={on('click', () => {
+                      asking = null
+                      handle.update()
+                    })}
+                  >
+                    Cancel
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  class="quiet"
+                  aria-label={`Delete the export ${e.name}`}
+                  mix={on('click', () => {
+                    asking = e.name
+                    problem = null
+                    handle.update()
+                  })}
+                >
+                  Delete
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {problem && <p class="error">{problem}</p>}
+        <p class="muted" style="font-size: 14px">Deleting one only takes it off the drive. Nothing changes on this TMS.</p>
+      </>
+    )
+  }
+}
+
 export const ExportPicker = clientEntry(
   import.meta.url,
   function ExportPicker(
     handle: Handle<{
       movies: ExportRow[]
       shows: ExportRow[]
-      drives: { path: string; name: string; free: number }[]
+      drives: ExportDrive[]
       onDrive: Record<string, string[]>
       status: (ExportJob & { startedAt: number }) | null
     }>,
@@ -506,6 +592,7 @@ export const ExportPicker = clientEntry(
                   ))}
                 </select>
               )}
+              {drives.map((d) => d.path === drive && <OnTheDrive key={d.path} drive={d} />)}
               <p style="margin: 16px 0 4px; display: flex; justify-content: space-between; gap: 12px">
                 <span class="muted">
                   {chosenMovies.length} {chosenMovies.length === 1 ? 'movie' : 'movies'}, {showCount} {showCount === 1 ? 'show' : 'shows'}

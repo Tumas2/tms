@@ -4,7 +4,7 @@ import { createController } from 'remix/router'
 import { collections, episodeInfo, itemInCollection, libraries, mediaFiles, mediaItems, movieInfo } from '../../data/tables.ts'
 import type { LibraryType } from '../../data/tables.ts'
 import { places } from '../../media/drives.ts'
-import { exportStatus, exportsOn, KIND_FOLDERS, startExport, stopExport, versionInfo } from '../../media/export.ts'
+import { deleteExport, exportFolders, exportStatus, exportsOn, KIND_FOLDERS, startExport, stopExport, versionInfo } from '../../media/export.ts'
 import { EXPORT_COLOURS, EXPORT_SIZES } from '../../ui/public/export-versions.ts'
 import type { ExportColour, ExportSize } from '../../ui/public/export-versions.ts'
 import { destinations, dismissImport, exportToOffer, findExports, importStatus, startImport, stopImport } from '../../media/import.ts'
@@ -73,7 +73,8 @@ async function exportDrives() {
   let found = (await places()).filter((place) => place.kind === 'drive' && place.writable)
   let onDrive: Record<string, string[]> = {}
   for (let drive of found) onDrive[drive.path] = (await exportsOn(drive.path)).flatMap((e) => e.manifest.items.map((item) => item.id))
-  return { drives: found.map((d) => ({ path: d.path, name: d.name, free: d.free })), onDrive }
+  let drives = await Promise.all(found.map(async (d) => ({ path: d.path, name: d.name, free: d.free, exports: await exportFolders(d.path) })))
+  return { drives, onDrive }
 }
 
 const JSON_HEADERS = { 'Cache-Control': 'no-store' }
@@ -118,6 +119,19 @@ export default createController(routes.transfer, {
     exportStop() {
       stopExport()
       return Response.json(exportStatus(), { headers: JSON_HEADERS })
+    },
+
+    // Body: { drive, name } → { ok }
+    async exportDelete(context) {
+      let body = (await context.request.json().catch(() => null)) as { drive?: unknown; name?: unknown } | null
+      let drive = (await places()).find((place) => place.kind === 'drive' && place.path === body?.drive)
+      if (!drive) return Response.json({ error: 'The drive isn’t plugged in.' }, { status: 400 })
+      try {
+        await deleteExport(context.db, drive.path, String(body?.name ?? ''))
+        return Response.json({ ok: true }, { headers: JSON_HEADERS })
+      } catch (error) {
+        return Response.json({ error: (error as Error).message }, { status: 409 })
+      }
     },
 
     async importPage(context) {

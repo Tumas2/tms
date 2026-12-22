@@ -7,7 +7,7 @@ import { before, describe, it } from 'remix/test'
 import { db, migrateDatabase } from '../data/db.ts'
 import { removeItem } from '../data/remove.ts'
 import { extraVersions, libraries, mediaFiles, mediaItems, movieInfo, onlineMatches, smallVersions, tracks } from '../data/tables.ts'
-import { exportStatus, exportsOn, resumeExport, startExport, stopExport, suspendExport } from './export.ts'
+import { deleteExport, exportFolders, exportStatus, exportsOn, resumeExport, startExport, stopExport, suspendExport } from './export.ts'
 import { importStatus, startImport } from './import.ts'
 import { extraDir, PREPARED_FOLDER } from './prepared-place.ts'
 
@@ -230,5 +230,23 @@ describe('export and import by drive', () => {
     assert.equal(found.manifest.items.length, 2)
     assert.equal(fs.readFileSync(onDrive(found.folder, 'a'), 'utf8'), 'made file-a')
     assert.equal((await db.findMany(extraVersions)).length, 0)
+  })
+
+  it('deletes an export from the drive, and nothing else', async () => {
+    let [found] = await exportFolders(drive)
+    assert.equal(found.titles.length, 2)
+    let other = path.join(drive, 'TMS export', 'photos')
+    fs.mkdirSync(other)
+    for (let name of ['photos', '..', '', '../..']) {
+      let refused = await deleteExport(db, drive, name).then(() => false, () => true)
+      assert.equal(refused, true)
+    }
+    for (let library of await db.findMany(libraries)) if (library.root_path.startsWith(drive)) await db.delete(libraries, library.id)
+    await db.create(libraries, { id: 'lib-drive', name: 'On the drive', type: 'movies', root_path: path.join(drive, 'TMS export', found.name, 'Movies'), created_at: 1, deletable: false })
+    assert.equal(await deleteExport(db, drive, found.name).then(() => false, () => true), true)
+    await db.delete(libraries, 'lib-drive')
+    await deleteExport(db, drive, found.name)
+    assert.deepEqual(await exportFolders(drive), [])
+    assert.equal(fs.existsSync(other), true)
   })
 })

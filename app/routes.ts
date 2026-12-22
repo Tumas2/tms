@@ -41,6 +41,8 @@ export const routes = route({
     exportStart: post('/api/export'),
     exportStatus: get('/api/export/status'),
     exportStop: post('/api/export/stop'),
+    // Deletes an export from its drive.
+    exportDelete: post('/api/export/delete'),
     importPage: get('/manage/import'),
     importFound: get('/api/import'),
     importStart: post('/api/import'),

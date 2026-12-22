@@ -374,11 +374,14 @@ export async function startExport(db: Database, request: ExportRequest): Promise
   if (free < total + 100e6) throw new Error(`Not enough room on the drive: needs ${Math.ceil(total / 1e9)} GB, ${Math.floor(free / 1e9)} GB free.`)
 
   let server = await loadServerInfo(db)
+  // Two in one minute each get their own folder.
+  let name = exportName(server.name, new Date())
+  for (let n = 2; fs.existsSync(path.join(request.drive, EXPORT_FOLDER, name)); n++) name = `${exportName(server.name, new Date())} (${n})`
   let state: ExportState = {
     id: ulid(),
     request: { sizes: request.sizes, colours, originals: request.originals, make: request.make, drive: request.drive },
     server: { id: server.id, name: server.name },
-    folder: path.join(EXPORT_FOLDER, exportName(server.name, new Date())),
+    folder: path.join(EXPORT_FOLDER, name),
     startedAt: Date.now(),
     steps,
     problems: [],
@@ -721,4 +724,35 @@ export async function exportsOn(drive: string): Promise<{ folder: string; manife
     }
   }
   return found.sort((a, b) => b.manifest.createdAt - a.manifest.createdAt)
+}
+
+export interface DriveExport {
+  // Its folder's name in the drive's "TMS export" folder.
+  name: string
+  titles: string[]
+  // Null when it never finished: what it takes isn't known.
+  bytes: number | null
+}
+
+// Everything TMS exported to a drive, also exports that never got anything finished, newest first; not the running one.
+export async function exportFolders(drive: string): Promise<DriveExport[]> {
+  let base = path.join(drive, EXPORT_FOLDER)
+  let whole = new Map((await exportsOn(drive)).map((e) => [path.basename(e.folder), e.manifest]))
+  let found: DriveExport[] = []
+  for (let name of await fs.promises.readdir(base).catch(() => [] as string[])) {
+    if (job?.status === 'copying' && path.basename(job.folder) === name) continue
+    let manifest = whole.get(name)
+    if (manifest) found.push({ name, titles: manifest.items.map((item) => item.title), bytes: manifest.items.reduce((sum, item) => sum + item.bytes, 0) })
+    else if (fs.existsSync(path.join(base, name, MARKER))) found.push({ name, titles: [], bytes: null })
+  }
+  return found.sort((a, b) => b.name.localeCompare(a.name))
+}
+
+// Deletes one of a drive's exports, only a folder that exportFolders lists.
+export async function deleteExport(db: Database, drive: string, name: string) {
+  if (!(await exportFolders(drive)).some((e) => e.name === name)) throw new Error('That export is gone, or still being made.')
+  let folder = path.join(drive, EXPORT_FOLDER, name)
+  let used = (await db.findMany(libraries)).find((library) => path.resolve(library.root_path).startsWith(folder + path.sep))
+  if (used) throw new Error(`This TMS plays it from the drive (the library ${used.name}). Remove that library first.`)
+  await fs.promises.rm(folder, { recursive: true, force: true })
 }
