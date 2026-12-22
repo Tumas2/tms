@@ -296,6 +296,8 @@ export async function startImport(db: Database, request: { folder: string; itemI
   let needs = new Map<string, number>()
   for (let step of plan) needs.set(step.library.root_path, (needs.get(step.library.root_path) ?? 0) + step.copies.reduce((s, [from]) => s + sizeOf(from), 0))
   for (let [root, bytes] of needs) {
+    // Kept on the drive: nothing is copied, however full it is.
+    if (bytes === 0) continue
     let stats = fs.statfsSync(root)
     if (stats.bavail * stats.bsize < bytes + 1e9) throw new Error(`Not enough room in ${root}: needs ${Math.ceil(bytes / 1e9)} GB.`)
   }
