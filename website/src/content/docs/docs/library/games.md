@@ -69,6 +69,11 @@ Saves are kept on the server, for each person:
 On a phone, touch controls show on the screen. With a controller, hold **Start** for a second, or press **Select +
 Start**, to open TMS's game menu. Games can also be downloaded to the phone.
 
+On the TMS box, these open the game menu:
+
+- **On the remote:** Back, Delete, Home or Menu.
+- **On a controller:** hold Start, press Select + Start, or press Home.
+
 ## Files you add yourself
 
 TMS never comes with games, BIOS files or keys. For PlayStation 2 you need a BIOS from your own console, and for

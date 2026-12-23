@@ -49,17 +49,15 @@ The other services have their own privacy policies.
 TMS can send a report to its maintainer, the person who makes TMS, when something goes wrong. **This is off** until you
 turn it on in **Manage › Reports**.
 
-- **When one is sent:** when someone in your home presses **Something's wrong?** or **Send a report now**. You also choose
-  what TMS sends by itself:
+- **When one is sent:** when someone in your home presses **Send a report now**. You also choose what TMS sends by itself:
   - never;
   - when it, or the TV app on a TMS box, keeps crashing or doesn't answer, normally at most once a day. This is the choice
     when you first turn reports on;
   - every day for a week, to follow a problem. Then it goes back to your choice before.
-- **What's in it:** what you wrote, the logs from TMS, the app and the TMS box, errors, failed jobs, versions, and details
+- **What's in it:** the logs from TMS and the TMS box, the app's own log if it's sent from the app, errors, failed jobs, versions, and details
   about your hardware, drives, devices and home network. That can include the names of your movies, music, games, files,
   folders, devices and Wi-Fi.
-- **What's left out:** TMS removes the passwords, keys and cookies it finds before sending. If you write something
-  yourself, leave out anything private.
+- **What's left out:** TMS removes the passwords, keys and cookies it finds before sending.
 - **Who can read it:** only the maintainer. It's encrypted before it leaves your home, and neither this website nor one.com,
   which hosts it, can open it.
 - **Who can send one:** only a TMS whose report ID the maintainer has added to a list. Reports from any other are refused,
@@ -70,7 +68,7 @@ turn it on in **Manage › Reports**.
   takes at most 10 a day from each. The count has a short code made from the report ID, and nothing from the reports. It's
   replaced on the next day a report comes in.
 
-[Something's wrong?](/docs/server/problem-reports/) in the docs explains how to use it.
+The [docs](/docs/server/problem-reports/) explain how to use them.
 
 ## This website
 

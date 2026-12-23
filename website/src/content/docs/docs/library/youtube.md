@@ -23,6 +23,8 @@ That's only a starting point: you can change it in **New files** before you impo
 
 ## Channels and playlists
 
+If **YouTube** isn't in the menu yet, open it from **Manage › Libraries**.
+
 - A video is always in its channel, and can be in any number of that channel's playlists.
 - Drag to reorder a playlist, or add videos to it from the channel.
 - Removing a playlist asks first. Its videos stay in the channel.

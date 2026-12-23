@@ -22,3 +22,4 @@ on a 4K TV.
 - **Enter** opens, **Back** goes back.
 - On a video, **Left** and **Right** jump 10 seconds, and **Enter** plays or pauses.
 - A controller works the same way, and an on-screen keyboard appears for typing.
+- In a game on the TMS box, **Back** on the remote opens the game menu. See [Controllers](/docs/library/games/#controllers).

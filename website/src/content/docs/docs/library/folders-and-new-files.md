@@ -15,6 +15,7 @@ add them in **Manage › Libraries**, typing the folder's real path on the serve
   drives all show up under one **Movies**.
 - A library's name only helps you tell folders apart in Manage.
 - Folders can't be inside each other.
+- Once TMS has something in it, the menu leaves out sections that are empty. **Manage › Libraries** has links to them.
 
 If you move your media to another drive, you only point the library at its new folder. Everything else stays.
 

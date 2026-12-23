@@ -13,6 +13,8 @@ Add a podcast in three ways:
 - **Paste** the feed's link. Private feeds, like Patreon's, work too, and their keys are never shown in full.
 - **Import** an OPML file, for example your list from Pocket Casts.
 
+If **Podcasts** isn't in the menu yet, open it from **Manage › Libraries**.
+
 TMS checks every feed for new episodes every few hours. With auto-download on, new episodes download by themselves,
 one at a time. You see an **N new** badge on the podcast, and the newest episodes from all your podcasts in **Latest
 episodes**. You can hide a podcast, or mark episodes as listened.
