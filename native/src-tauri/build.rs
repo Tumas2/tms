@@ -31,6 +31,7 @@ fn main() {
     "app_settings",
     "app_update",
     "profile_info",
+    "app_log",
   ])))
   .expect("failed to run tauri-build");
 }

@@ -93,5 +93,7 @@ udevadm control --reload || true
 # Only when it runs already: the first time, pi-setup.sh starts it later.
 if [ -n "$keys_changed" ]; then systemctl try-restart tms-keys || true; fi
 systemctl enable --quiet --now tms-tv-update.timer
+# Reports about problems (tms-report): only useful on a box with its own TMS, harmless elsewhere.
+if [ -f /etc/systemd/system/tms-report.timer ]; then systemctl enable --quiet --now tms-report.timer tms-report-ask.path; fi
 echo "$new" > "$state/version"
 echo "TV app $new is in"

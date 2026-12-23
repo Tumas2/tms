@@ -48,5 +48,5 @@ export const browsePages = {
   watchSections: createAction(routes.watchSections, (context) => context.render(renderSectionGroup('watch'))),
   listenSections: createAction(routes.listenSections, (context) => context.render(renderSectionGroup('listen'))),
   offline: createAction(routes.offline, (context) => context.render(renderOffline())),
-  more: createAction(routes.more, (context) => context.render(renderMore(context.user))),
+  more: createAction(routes.more, (context) => context.render(renderMore(context.user, context.shell?.reports))),
 }

@@ -12,6 +12,7 @@ import itemRemoveController from './actions/items/remove/controller.tsx'
 import manageController from './actions/manage/controller.tsx'
 import transferController from './actions/manage/transfer.tsx'
 import { restoreController } from './actions/manage/backups.tsx'
+import { reportsController } from './actions/reports.tsx'
 import notificationsController from './actions/notifications.tsx'
 import { movieOnlineController, showOnlineController } from './actions/online/controller.tsx'
 import offlineController, { emulatorsController } from './actions/offline.tsx'
@@ -86,6 +87,7 @@ router.map(routes.showPages.edit, showEditController)
 router.map(routes.showPages.online, showOnlineController)
 router.map(routes.manage, manageController)
 router.map(routes.transfer, transferController)
+router.map(routes.reports, reportsController)
 router.map(routes.manage.review, reviewController)
 router.map(routes.gamePages, gamesController)
 router.map(routes.musicPages, musicController)

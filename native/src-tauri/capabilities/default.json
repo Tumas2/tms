@@ -32,6 +32,7 @@
     "allow-box-call",
     "allow-app-settings",
     "allow-app-update",
-    "allow-profile-info"
+    "allow-profile-info",
+    "allow-app-log"
   ]
 }

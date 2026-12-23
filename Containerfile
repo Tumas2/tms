@@ -23,4 +23,5 @@ ENV TMS_VERSION=$TMS_VERSION
 # so the paths typed in Manage > Libraries are the real ones.
 ENV PORT=4100 TMS_DATA_DIR=/data
 EXPOSE 4100
-CMD ["npm", "start"]
+# Not through npm: it doesn't pass on the signal to stop, and TMS was killed instead of closing down.
+CMD ["node", "--import", "remix/node-tsx", "server.ts"]

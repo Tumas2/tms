@@ -9,7 +9,7 @@ import { dataDir } from '../data/db.ts'
 // Before, these only went to the container's output, which every update replaced. <data>/logs/tms.log, appended to.
 
 const LOG_DIR = path.join(dataDir, 'logs')
-const LOG_FILE = path.join(LOG_DIR, 'tms.log')
+export const LOG_FILE = path.join(LOG_DIR, 'tms.log')
 const SLOW_MS = 3000
 
 let stream: fs.WriteStream | null = null
@@ -36,6 +36,12 @@ export function startServerLog() {
     }
   }
   write('info', 'TMS started')
+  // What stops TMS, written at once: the stream wouldn't get to it.
+  process.on('uncaughtExceptionMonitor', (error, origin) => {
+    try {
+      fs.appendFileSync(LOG_FILE, `${new Date().toISOString()} error TMS stopped (${origin}): ${error?.stack ?? error}\n`)
+    } catch {}
+  })
 }
 
 // Wraps the router's fetch: failed and slow requests go in the log.
@@ -53,4 +59,16 @@ export function loggedFetch(fetch: (request: Request) => Promise<Response>) {
       throw error
     }
   }
+}
+
+// An error in a page (app/ui/public/page-errors.ts). At most 60 a minute from all pages together.
+let pageErrors = { minute: 0, count: 0 }
+export function logPageError(body: unknown, browser: string) {
+  let error = body as { message?: unknown; stack?: unknown; page?: unknown; app?: unknown } | null
+  if (typeof error?.message !== 'string') return
+  let minute = Math.floor(Date.now() / 60_000)
+  if (pageErrors.minute !== minute) pageErrors = { minute, count: 0 }
+  if (++pageErrors.count > 60) return
+  let text = (value: unknown, most: number) => (typeof value === 'string' ? value.slice(0, most) : '')
+  write('page', `${text(error.page, 300)}: ${text(error.message, 500)} [app ${text(error.app, 40) || 'none'}; ${browser.slice(0, 200)}]\n${text(error.stack, 3000)}`.trimEnd())
 }

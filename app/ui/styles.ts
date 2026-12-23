@@ -250,6 +250,9 @@ mark { background: transparent; color: var(--accent); font-weight: 700; }
 .box-page .row-side > span { color: var(--text); }
 .box-section { margin-bottom: 32px; }
 .choice-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.report-note { margin: 20px 0; }
+[data-tv] .report-note { display: none; }
+[data-tv] .report-note + button { margin-top: 24px; }
 .form-card h3 { margin-top: 16px; font-size: 15px; color: var(--text-2); }
 .form-card input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), .form-card select, .form-card textarea { background: var(--control); }
 .field { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; color: var(--text-2); font-size: 14px; font-weight: 600; }

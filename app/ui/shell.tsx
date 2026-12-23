@@ -40,6 +40,7 @@ export type NavKey =
   | 'box'
   | 'manage'
   | 'users'
+  | 'report'
   // The phone tabs' own pages.
   | 'watch'
   | 'listen'
@@ -69,6 +70,8 @@ export interface ShellProps extends DocumentProps {
   newFiles: number
   // The bell; null when there's nothing to show it with.
   notifications: NotificationsView | null
+  // Reports about problems are on: "Something's wrong?" is in the menu. Left out offline.
+  reports?: boolean
   // What was searched for, to keep it in the search box.
   query: string
   // The page's path, so the player bar can hide itself on the play page it belongs to.
@@ -125,7 +128,7 @@ const TABS: { label: string; href: string; icon: IconName; keys: NavKey[] }[] = 
   { label: 'Watch', href: routes.watchSections.href(), icon: 'shows', keys: ['watch', 'movies', 'shows', 'anime', 'youtube'] },
   { label: 'Listen', href: routes.listenSections.href(), icon: 'listen', keys: ['listen', 'music', 'audiobooks', 'podcasts'] },
   { label: 'Games', href: routes.gamePages.index.href(), icon: 'games', keys: ['games'] },
-  { label: 'More', href: routes.more.href(), icon: 'more', keys: ['more', 'offline', 'manage', 'users'] },
+  { label: 'More', href: routes.more.href(), icon: 'more', keys: ['more', 'offline', 'manage', 'users', 'report'] },
 ]
 
 function SideLink(handle: Handle<{ href: string; active: boolean; children?: RemixNode }>) {
@@ -148,7 +151,7 @@ function Logo() {
 // What goes inside <body>.
 export function Shell(handle: Handle<ShellProps>) {
   return () => {
-    let { children, nav, crumbs = [], live, userName, newFiles, notifications, query, path, built, banner, bridge } = handle.props
+    let { children, nav, crumbs = [], live, userName, newFiles, notifications, query, path, built, banner, bridge, reports } = handle.props
     let up = handle.props.up ?? [...crumbs.slice(0, -1)].reverse().find((crumb) => crumb.href)?.href ?? (path === '/' ? undefined : routes.home.href())
 
     // New for every page the server sends, so the bar and the queues know the page changed (a button may have changed a queue).
@@ -174,6 +177,12 @@ export function Shell(handle: Handle<ShellProps>) {
                 Manage
                 {newFiles > 0 && <span class="side-badge">{newFiles} new</span>}
               </SideLink>
+              {reports && (
+                <SideLink href={routes.reports.index.href()} active={nav === 'report'}>
+                  <Icon name="help" />
+                  Something’s wrong?
+                </SideLink>
+              )}
               <SideLink href={routes.users.index.href()} active={nav === 'users'}>
                 <span class="avatar">{userName ? userName.slice(0, 1).toUpperCase() : '?'}</span>
                 {userName ?? 'Pick a user'}

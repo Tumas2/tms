@@ -1,0 +1,6 @@
+[Unit]
+Description=The box's logs for a report about a problem
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/tms-report ask

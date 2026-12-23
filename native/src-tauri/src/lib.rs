@@ -1,5 +1,6 @@
 #[cfg(target_os = "android")]
 mod android_update;
+mod app_log;
 mod audio;
 // Run by Android's SyncWorker; elsewhere only its tests
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
@@ -42,12 +43,13 @@ const LOCAL_ORIGIN: &str = "tauri://localhost";
 const BRIDGE: (u32, u32) = (1, 1);
 
 /// What server pages and the offline pages may call (window.tmsApp.downloads and .games)
-const REMOTE_PERMISSIONS: [&str; 26] = [
+const REMOTE_PERMISSIONS: [&str; 27] = [
   "allow-audio",
   "allow-sync-now",
   "allow-app-settings",
   "allow-app-update",
   "allow-profile-info",
+  "allow-app-log",
   "allow-box-call",
   "allow-downloads-list",
   "allow-downloads-start",
@@ -451,6 +453,7 @@ fn app_script(version: &str) -> String {
     }};
   }}
   {desktop_device}
+  {log}
   app.chooseServer = {choose};
   // Progress saved away from home goes to TMS when the app comes back to the front or the phone back
   // online (sync.rs), at most every 20 s; and a word when the app gave up sending it for now.
@@ -499,6 +502,7 @@ fn app_script(version: &str) -> String {
     games = games::SCRIPT,
     audio = audio::SCRIPT,
     desktop_device = desktop_device_script(),
+    log = app_log::SCRIPT,
     desktop_games = desktop_games_script(),
   )
 }
@@ -579,6 +583,7 @@ pub fn run() {
       games::games_list,
       games::games_remove,
       audio::audio,
+      app_log::app_log,
       #[cfg(desktop)]
       desktop::box_api::box_call,
       #[cfg(desktop)]
@@ -591,13 +596,7 @@ pub fn run() {
       desktop::profile::profile_info
     ])
     .setup(|app| {
-      if cfg!(debug_assertions) {
-        app.handle().plugin(
-          tauri_plugin_log::Builder::default()
-            .level(log::LevelFilter::Info)
-            .build(),
-        )?;
-      }
+      app_log::start(app.handle())?;
       let app_data = app.path().app_data_dir()?;
       std::fs::create_dir_all(&app_data)?;
       #[cfg(desktop)]

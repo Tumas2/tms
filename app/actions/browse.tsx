@@ -905,7 +905,7 @@ export function renderOffline() {
 }
 
 // The phone's More tab: what the sidebar has at the bottom.
-export function renderMore(user: User | null) {
+export function renderMore(user: User | null, reports = false) {
   return (
     <Document title="More" nav="more">
       <h1>More</h1>
@@ -914,6 +914,7 @@ export function renderMore(user: User | null) {
           { label: 'Downloads', note: 'On this phone', href: routes.offline.href(), icon: 'offline' },
           { label: 'Manage', note: 'New files, libraries, queue', href: routes.manage.index.href(), icon: 'manage' },
           { label: 'Get the app', note: 'Android, Linux…', href: routes.appDownloads.index.href(), icon: 'offline' },
+          ...(reports ? [{ label: 'Something’s wrong?', note: 'Send a report', href: routes.reports.index.href(), icon: 'help' as const }] : []),
           { label: user ? user.name : 'Pick a user', note: user ? 'Switch user' : undefined, href: routes.users.index.href(), icon: 'more' },
         ]}
       >

@@ -1,0 +1,9 @@
+# TMS asks for the box's own logs for a report (app/media/reports.ts).
+[Unit]
+Description=TMS asks for the box's logs
+
+[Path]
+PathExists=/home/tms/tms/data/reports/ask
+
+[Install]
+WantedBy=multi-user.target

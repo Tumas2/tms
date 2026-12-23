@@ -21,6 +21,7 @@ import { indexAllPrepared } from './app/media/mp4-index.ts'
 import { checkOldPrepared } from './app/media/incomplete.ts'
 import { fillColourInfo } from './app/media/colour-info.ts'
 import { mediaFiles } from './app/data/tables.ts'
+import { startReportWorker, stoppedCleanly } from './app/media/reports.ts'
 import { router } from './app/router.ts'
 import { loggedFetch, startServerLog } from './app/media/server-log.ts'
 import { applyTimeZone } from './app/data/settings.ts'
@@ -45,6 +46,7 @@ startMusicWorker(db)
 startSongTrashWorker(db)
 startSameSongWorker(db)
 startScanWorker(db)
+void startReportWorker(db).catch((error) => console.error('Reports couldn’t start:', error))
 // Prepared copies from before the index (app/media/mp4-index.ts) get it, once, in the background.
 void db
   .findMany(mediaFiles, { where: { process_status: 'done' } })
@@ -84,6 +86,7 @@ function shutdown() {
   }
 
   shuttingDown = true
+  stoppedCleanly()
   // A conversion running is stopped (it's back in the queue at the next start), not left running on its own.
   suspendExport()
   stopForRestore()

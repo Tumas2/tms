@@ -1,0 +1,6 @@
+[Unit]
+Description=Looks whether TMS and the TV app keep running
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/tms-report watch

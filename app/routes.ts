@@ -35,6 +35,16 @@ export const routes = route({
   tv: get('/tv'),
   // The TMS box's own settings (Bluetooth); only shows anything on the box.
   box: get('/box'),
+  // Reports about problems (app/media/reports.ts): "Something's wrong?", sending one (JSON) and how far it is, Manage ›
+  // Reports, and where pages send their errors for the log.
+  reports: {
+    index: get('/report'),
+    send: post('/api/report'),
+    state: get('/api/report/:code'),
+    manage: get('/manage/reports'),
+    save: post('/manage/reports'),
+    pageError: post('/api/page-error'),
+  },
   // Export to a USB drive and import from one: the Manage pages, and JSON for them and the TV.
   transfer: {
     exportPage: get('/manage/export'),

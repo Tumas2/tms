@@ -7,6 +7,7 @@ import { scriptEntry } from '../assets.ts'
 import { getVersions } from '../media/versions.ts'
 import { routes } from '../routes.ts'
 import { Shell } from '../ui/shell.tsx'
+import { PAGE_ERRORS } from '../ui/public/page-errors.ts'
 import { TV_BOOT } from '../ui/public/tv-boot.ts'
 import type { DocumentProps } from '../ui/shell.tsx'
 import { STYLE } from '../ui/styles.ts'
@@ -78,6 +79,7 @@ export function Document(handle: Handle<DocumentProps>) {
           <link rel="preload" href="/fonts/figtree-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
           <title>{title ? `${title} - TMS` : 'TMS'}</title>
           <style innerHTML={unsafeHTML(STYLE)} />
+          <script innerHTML={unsafeHTML(PAGE_ERRORS)} />
           <script innerHTML={unsafeHTML(TV_BOOT)} />
           <ImportMap value={importMap} />
           {preloads.map((preloadHref) => (
@@ -94,6 +96,7 @@ export function Document(handle: Handle<DocumentProps>) {
               userName={activeUserName()}
               newFiles={newFilesCount()}
               notifications={shellCounts()?.notifications ?? null}
+              reports={shellCounts()?.reports ?? false}
               query={currentQuery()}
               path={currentPath()}
               built={live && live.length > 0 ? getVersions() : null}
@@ -107,7 +110,7 @@ export function Document(handle: Handle<DocumentProps>) {
 }
 
 // The tabs at the top of every Manage page.
-export function ManageTabs(handle: Handle<{ active: 'review' | 'libraries' | 'music' | 'queue' | 'backups' | 'export' | 'import' | 'updates' | 'online' | 'trash' | 'devices' }>) {
+export function ManageTabs(handle: Handle<{ active: 'review' | 'libraries' | 'music' | 'queue' | 'backups' | 'export' | 'import' | 'updates' | 'online' | 'trash' | 'devices' | 'reports' }>) {
   return () => {
     let { active } = handle.props
     let newFiles = newFilesCount()
@@ -121,6 +124,7 @@ export function ManageTabs(handle: Handle<{ active: 'review' | 'libraries' | 'mu
       { key: 'export', label: 'Export', href: routes.transfer.exportPage.href() },
       { key: 'import', label: 'Import', href: routes.transfer.importPage.href() },
       { key: 'updates', label: 'Updates', href: routes.manage.updates.href() },
+      { key: 'reports', label: 'Reports', href: routes.reports.manage.href() },
       { key: 'online', label: 'Online info', href: routes.manage.online.href() },
       { key: 'trash', label: 'Trash', href: routes.manage.trash.href() },
     ]
