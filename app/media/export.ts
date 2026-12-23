@@ -10,7 +10,7 @@ import type { ExportRows } from '../data/export-rows.ts'
 import { dataDir } from '../data/db.ts'
 import { getCurrentJob } from '../data/current-job.ts'
 import { loadServerInfo } from '../data/server-info.ts'
-import { extraVersions, libraries, mediaFiles, mediaItems, sdrVersions, smallVersions, tracks } from '../data/tables.ts'
+import { extraVersions, gameLibraries, libraries, mediaFiles, mediaItems, sdrVersions, smallVersions, tracks } from '../data/tables.ts'
 import type { CopyVersion, LibraryType, MediaFile, Track } from '../data/tables.ts'
 import { mainVersion, pickVersions, VERSION_NAMES, versionBytes } from '../ui/public/export-versions.ts'
 import type { ExportColour, ExportSize, FileBytes, FileVersions, VersionKey } from '../ui/public/export-versions.ts'
@@ -18,6 +18,7 @@ import { FULL_HD_BOX, preparedHeight, SDR_FOLDER, sizeInside, SMALL_BOX, SMALL_F
 import { isHdr } from './process.ts'
 import { ulid } from '../data/ulid.ts'
 import { places } from './drives.ts'
+import { gameCopies, gameRows, GAMES_FOLDER, gameSizes } from './game-transfer.ts'
 import { imagesDir } from './images.ts'
 import { extraDir, PREPARED_FOLDER } from './prepared-place.ts'
 import { deleteExtra, enqueueExtra, isPaused } from './queue.ts'
@@ -43,14 +44,15 @@ const STATE_FILE = path.join(dataDir, 'export-job.json')
 export type ExportVideos = 'prepared' | 'originals' | 'both'
 
 // The folder each kind of library goes in.
-export const KIND_FOLDERS: Partial<Record<LibraryType, string>> = { movies: 'Movies', shows: 'TV shows', anime: 'Anime' }
+export type ExportKind = LibraryType | 'games'
+export const KIND_FOLDERS: Partial<Record<ExportKind, string>> = { movies: 'Movies', shows: 'TV shows', anime: 'Anime', games: GAMES_FOLDER }
 
 export interface ExportItem {
   id: string
-  type: 'movie' | 'episode'
+  type: 'movie' | 'episode' | 'game'
   title: string
   // The kind of library it came from (and goes to).
-  kind: LibraryType
+  kind: ExportKind
   bytes: number
 }
 
@@ -63,6 +65,9 @@ export interface ExportManifest {
   videos: ExportVideos
   sdr: boolean
   items: ExportItem[]
+  // Written apart from the items, so a TMS from before games were exported still reads the rest; readManifest puts them
+  // with the items.
+  games?: ExportItem[]
   rows: ExportRows
 }
 
@@ -92,6 +97,7 @@ export interface ExportJob {
 
 export interface ExportRequest {
   itemIds: string[]
+  gameIds?: string[]
   // The prepared versions to take (none: no prepared versions), and the originals or not.
   sizes: ExportSize[]
   colours: ExportColour[]
@@ -111,7 +117,7 @@ interface StepFile {
   height: number | null
 }
 
-// One film or episode.
+// One film, episode or game (which has no files here: all its versions go).
 interface Step {
   item: ExportItem
   files: StepFile[]
@@ -123,7 +129,7 @@ interface Step {
 // The running export, as kept in STATE_FILE.
 interface ExportState {
   id: string
-  request: Omit<ExportRequest, 'itemIds'>
+  request: Omit<ExportRequest, 'itemIds' | 'gameIds'>
   server: { id: string; name: string }
   // Its folder, from the top of the drive.
   folder: string
@@ -357,6 +363,9 @@ export async function startExport(db: Database, request: ExportRequest): Promise
     let kind = libs.get(mine[0].library_id)?.type ?? 'movies'
     steps.push({ item: { id: item.id, type: item.type, title: item.title, kind, bytes }, files: wanted, state: 'waiting', wrote: [] })
   }
+  for (let { game, bytes } of await gameSizes(db, request.gameIds ?? [])) {
+    if ((request.gameIds ?? []).includes(game.id)) steps.push({ item: { id: game.id, type: 'game', title: game.title, kind: 'games', bytes }, files: [], state: 'waiting', wrote: [] })
+  }
   if (steps.length === 0) throw new Error('Nothing to export: none of these has the versions picked.')
   // The ones that are ready go first, so there's something on the drive early.
   let makes = (step: Step) => step.files.some((file) => file.make.length > 0)
@@ -487,7 +496,8 @@ async function run(db: Database, state: ExportState, resumed: boolean) {
     let done = state.steps.filter((step) => step.state === 'done')
     if (done.length === 0) return
     let rows = await manifestRows(db, done)
-    let there = new Set((rows.media_item ?? []).map((row) => String(row.id)))
+    let there = new Set([...(rows.media_item ?? []), ...(rows.game ?? [])].map((row) => String(row.id)))
+    let items = done.map((step) => step.item).filter((item) => there.has(item.id))
     let { request } = state
     let manifest: ExportManifest = {
       kind: 'tms-export',
@@ -497,7 +507,8 @@ async function run(db: Database, state: ExportState, resumed: boolean) {
       createdAt: Date.now(),
       videos: request.originals ? (request.sizes.length ? 'both' : 'originals') : 'prepared',
       sdr: request.sizes.length > 0 && request.colours.includes('sdr'),
-      items: done.map((step) => step.item).filter((item) => there.has(item.id)),
+      items: items.filter((item) => item.type !== 'game'),
+      games: items.filter((item) => item.type === 'game'),
       rows,
     }
     await writeWhole(path.join(folder(), MANIFEST), JSON.stringify(manifest))
@@ -551,7 +562,8 @@ async function run(db: Database, state: ExportState, resumed: boolean) {
 
   // Everything a film brings: [from, to inside the export's folder].
   let stepCopies = async (step: Step): Promise<[string, string][]> => {
-    let copies: [string, string][] = []
+    let isGame = step.item.type === 'game'
+    let copies: [string, string][] = isGame ? await gameCopies(db, step.item.id) : []
     for (let wanted of step.files) {
       let file = await db.find(mediaFiles, wanted.id)
       let library = file ? await db.find(libraries, file.library_id) : null
@@ -562,7 +574,7 @@ async function run(db: Database, state: ExportState, resumed: boolean) {
     }
     copies = copies.filter(([from]) => fs.existsSync(from))
     if (copies.length === 0) return []
-    let rows = await loadExportRows(db, [step.item.id])
+    let rows = isGame ? await gameRows(db, [step.item.id]) : await loadExportRows(db, [step.item.id])
     for (let image of rows.image ?? []) {
       let dir = path.join(imagesDir, String(image.id))
       for (let name of filesIn(dir)) copies.push([path.join(dir, name), path.join(IMAGES, String(image.id), name)])
@@ -685,7 +697,9 @@ async function run(db: Database, state: ExportState, resumed: boolean) {
 // The rows of the finished films. A file whose main version on the other TMS isn't the full one: its rows say what it is
 // now (size, colours), so the other TMS labels it right; SDR copies that come along are written as made there.
 async function manifestRows(db: Database, steps: Step[]): Promise<ExportRows> {
-  let rows = await loadExportRows(db, steps.map((step) => step.item.id))
+  let ids = (game: boolean) => steps.filter((step) => (step.item.type === 'game') === game).map((step) => step.item.id)
+  let rows = await loadExportRows(db, ids(false))
+  let gamesToo = await gameRows(db, ids(true))
   let wanted = new Map(steps.flatMap((step) => step.files.map((file) => [file.id, file])))
   for (let row of rows.media_file ?? []) {
     let file = wanted.get(String(row.id))
@@ -707,7 +721,14 @@ async function manifestRows(db: Database, steps: Step[]): Promise<ExportRows> {
     let keys = wanted.get(String(row.file_id))?.keys ?? []
     return keys.includes('sdr') && mainVersion(keys) !== 'sdr'
   })
-  return rows
+  return { ...rows, ...gamesToo, image: [...(rows.image ?? []), ...(gamesToo.image ?? [])] }
+}
+
+// An export's list, or null when it isn't one.
+export function readManifest(folder: string): ExportManifest | null {
+  let manifest = JSON.parse(fs.readFileSync(path.join(folder, MANIFEST), 'utf8')) as ExportManifest
+  if (manifest.kind !== 'tms-export' || manifest.version !== 1) return null
+  return { ...manifest, items: [...manifest.items, ...(manifest.games ?? [])] }
 }
 
 // The exports in a drive's "TMS export" folder.
@@ -717,8 +738,8 @@ export async function exportsOn(drive: string): Promise<{ folder: string; manife
   for (let name of await fs.promises.readdir(base).catch(() => [] as string[])) {
     let folder = path.join(base, name)
     try {
-      let manifest = JSON.parse(await fs.promises.readFile(path.join(folder, MANIFEST), 'utf8')) as ExportManifest
-      if (manifest.kind === 'tms-export' && manifest.version === 1) found.push({ folder, manifest })
+      let manifest = readManifest(folder)
+      if (manifest) found.push({ folder, manifest })
     } catch {
       // Not an export, or one with nothing finished yet.
     }
@@ -752,7 +773,8 @@ export async function exportFolders(drive: string): Promise<DriveExport[]> {
 export async function deleteExport(db: Database, drive: string, name: string) {
   if (!(await exportFolders(drive)).some((e) => e.name === name)) throw new Error('That export is gone, or still being made.')
   let folder = path.join(drive, EXPORT_FOLDER, name)
-  let used = (await db.findMany(libraries)).find((library) => path.resolve(library.root_path).startsWith(folder + path.sep))
-  if (used) throw new Error(`This TMS plays it from the drive (the library ${used.name}). Remove that library first.`)
+  let onIt = (library: { root_path: string }) => path.resolve(library.root_path).startsWith(folder + path.sep)
+  let used = (await db.findMany(libraries)).find(onIt)?.name ?? ((await db.findMany(gameLibraries)).some(onIt) ? 'Games' : null)
+  if (used) throw new Error(`This TMS plays it from the drive (the library ${used}). Remove that library first.`)
   await fs.promises.rm(folder, { recursive: true, force: true })
 }

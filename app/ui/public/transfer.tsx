@@ -15,6 +15,8 @@ export function formatSize(bytes: number): string {
 export interface ExportItemInfo {
   id: string
   files: { v: FileVersions; b: FileBytes }[]
+  // A game's size: all its versions go, whatever is ticked.
+  game?: number
 }
 
 export interface ExportDrive {
@@ -25,15 +27,16 @@ export interface ExportDrive {
 }
 
 export interface ExportRow {
-  // A movie's item id, or a show's collection id.
+  // A movie's item id, a show's collection id, or a console.
   id: string
   title: string
   sub: string
   items: ExportItemInfo[]
-  // A show's seasons (empty for a movie).
+  // A show's seasons, or a console's games (empty for a movie).
   seasons: { id: string; label: string; number: number; itemIds: string[] }[]
 }
 
+type Kind = 'movies' | 'shows' | 'games'
 type Videos = 'prepared' | 'originals' | 'both'
 
 interface ExportJob {
@@ -73,6 +76,7 @@ interface Choice {
 
 // What one item comes to with this choice, the versions to make for it, and the ticked sizes it lacks.
 function itemCost(item: ExportItemInfo, choice: Choice): { bytes: number; make: string[]; seconds: number; missing: ExportSize[]; nothing: boolean } {
+  if (item.game !== undefined) return { bytes: item.game, make: [], seconds: 0, missing: [], nothing: false }
   let bytes = 0
   let missing = new Set<ExportSize>()
   let make: string[] = []
@@ -187,14 +191,15 @@ export const ExportPicker = clientEntry(
     handle: Handle<{
       movies: ExportRow[]
       shows: ExportRow[]
+      games: ExportRow[]
       drives: ExportDrive[]
       onDrive: Record<string, string[]>
       status: (ExportJob & { startedAt: number }) | null
     }>,
   ) {
-    let tab: 'movies' | 'shows' = 'movies'
+    let tab: Kind = handle.props.movies.length > 0 ? 'movies' : handle.props.shows.length > 0 ? 'shows' : 'games'
     let search = ''
-    // Picked: "m:<item id>" for a movie, "s:<season id>" for a season of a show.
+    // Picked: "m:<item id>" for a movie, "s:<season id>" for a season of a show, or a console's game.
     let picked = new Set<string>()
     let open = new Set<string>()
     let lastIndex: number | null = null
@@ -205,12 +210,19 @@ export const ExportPicker = clientEntry(
     let starting = false
     let polling: ReturnType<typeof setTimeout> | null = null
 
-    let rowKeys = (kind: 'movies' | 'shows', row: ExportRow) => (kind === 'movies' ? [`m:${row.id}`] : row.seasons.map((season) => `s:${season.id}`))
-    let pickedItems = (kind: 'movies' | 'shows', row: ExportRow) =>
+    let rowKeys = (kind: Kind, row: ExportRow) => (kind === 'movies' ? [`m:${row.id}`] : row.seasons.map((season) => `s:${season.id}`))
+    let pickedItems = (kind: Kind, row: ExportRow) =>
       kind === 'movies' ? (picked.has(`m:${row.id}`) ? row.items : []) : row.items.filter((item) => row.seasons.some((season) => picked.has(`s:${season.id}`) && season.itemIds.includes(item.id)))
     let visible = () => {
       let words = search.trim().toLowerCase()
-      return handle.props[tab].filter((row) => !words || row.title.toLowerCase().includes(words))
+      if (!words) return handle.props[tab]
+      if (tab !== 'games') return handle.props[tab].filter((row) => row.title.toLowerCase().includes(words))
+      // A console by its name, or only the games found on it.
+      return handle.props.games.flatMap((row) => {
+        if (row.title.toLowerCase().includes(words)) return [row]
+        let seasons = row.seasons.filter((game) => game.label.toLowerCase().includes(words))
+        return seasons.length > 0 ? [{ ...row, seasons, items: row.items.filter((item) => seasons.some((game) => game.id === item.id)) }] : []
+      })
     }
 
     async function poll() {
@@ -231,13 +243,14 @@ export const ExportPicker = clientEntry(
       ]
         .filter((item) => !itemCost(item, choice).nothing)
         .map((item) => item.id)
+      let gameIds = handle.props.games.flatMap((row) => pickedItems('games', row)).map((item) => item.id)
       starting = true
       problem = null
       handle.update()
       let response = await fetch('/api/export', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ itemIds, sizes: choice.sizes, colours: choice.colours, originals: choice.originals, make: choice.make, drive }),
+        body: JSON.stringify({ itemIds, gameIds, sizes: choice.sizes, colours: choice.colours, originals: choice.originals, make: choice.make, drive }),
       }).catch(() => null)
       starting = false
       let answer = (await response?.json().catch(() => null)) as { error?: string } | null
@@ -317,7 +330,8 @@ export const ExportPicker = clientEntry(
       let rows = visible()
       let chosenMovies = handle.props.movies.flatMap((row) => pickedItems('movies', row))
       let chosenEpisodes = handle.props.shows.flatMap((row) => pickedItems('shows', row))
-      let costs = [...chosenMovies, ...chosenEpisodes].map((item) => itemCost(item, choice))
+      let chosenGames = handle.props.games.flatMap((row) => pickedItems('games', row))
+      let costs = [...chosenMovies, ...chosenEpisodes, ...chosenGames].map((item) => itemCost(item, choice))
       let bytes = costs.reduce((sum, c) => sum + c.bytes, 0)
       let skipped = costs.filter((c) => c.nothing).length
       let toMake = costs.reduce((sum, c) => sum + c.make.length, 0)
@@ -325,8 +339,9 @@ export const ExportPicker = clientEntry(
       let free = drives.find((d) => d.path === drive)?.free ?? 0
       let showCount = handle.props.shows.filter((row) => pickedItems('shows', row).length > 0).length
       let there = new Set(onDrive[drive] ?? [])
-      let count = (kind: 'movies' | 'shows') => handle.props[kind].filter((row) => pickedItems(kind, row).length > 0).length
-      let nothingTicked = choice.sizes.length === 0 && !choice.originals
+      let count = (kind: Kind) => (kind === 'games' ? chosenGames.length : handle.props[kind].filter((row) => pickedItems(kind, row).length > 0).length)
+      let total = (kind: Kind) => (kind === 'games' ? handle.props.games.reduce((sum, row) => sum + row.items.length, 0) : handle.props[kind].length)
+      let nothingTicked = chosenMovies.length + chosenEpisodes.length > 0 && choice.sizes.length === 0 && !choice.originals
       let warning = (items: ExportItemInfo[]) => {
         let lacking = new Map<ExportSize, number>()
         let none = 0
@@ -369,7 +384,7 @@ export const ExportPicker = clientEntry(
             <section aria-labelledby="export-pick">
               <h2 id="export-pick" style="margin-top: 0">1 · Pick what goes</h2>
               <nav class="segmented" aria-label="Kind">
-                {(['movies', 'shows'] as const).map((kind) => (
+                {(['movies', 'shows', 'games'] as const).map((kind) => (
                   <button
                     type="button"
                     aria-current={tab === kind ? 'page' : undefined}
@@ -379,14 +394,14 @@ export const ExportPicker = clientEntry(
                       handle.update()
                     })}
                   >
-                    {kind === 'movies' ? 'Movies' : 'Shows'} · {count(kind)} of {handle.props[kind].length}
+                    {KIND_LABELS[kind]} · {count(kind)} of {total(kind)}
                   </button>
                 ))}
               </nav>
               <div class="actions">
                 <input
                   type="search"
-                  placeholder={tab === 'movies' ? 'Search movies' : 'Search shows'}
+                  placeholder={`Search ${tab}`}
                   aria-label="Search"
                   value={search}
                   style="flex: 1 1 240px"
@@ -418,6 +433,7 @@ export const ExportPicker = clientEntry(
               </div>
               <p class="muted" style="margin: 0 0 8px; font-size: 14px">
                 Shift-click picks everything between two.{tab === 'shows' && ' Open a show to pick its seasons.'}
+                {tab === 'games' && ' Open a console to pick its games.'}
               </p>
               <ul class="rows transfer-rows">
                 {rows.map((row, index) => {
@@ -430,7 +446,8 @@ export const ExportPicker = clientEntry(
                   let warn = warning(shown)
                   let made = making(shown)
                   let onIt = row.items.every((item) => there.has(item.id))
-                  let isOpen = open.has(row.id)
+                  // Games found by searching are shown right away.
+                  let isOpen = open.has(row.id) || (tab === 'games' && search.trim() !== '')
                   return (
                     <li key={row.id} class="row" style={row.items.every((item) => itemCost(item, choice).nothing) ? 'opacity: 0.55' : undefined}>
                       <label class="check-line" style="flex: 1; margin: 0">
@@ -446,7 +463,7 @@ export const ExportPicker = clientEntry(
                         <span class="row-main">
                           <strong>{row.title}</strong>
                           <span class="muted">
-                            {tab === 'shows' && some ? `${row.seasons.filter((s) => picked.has(`s:${s.id}`)).length} of ${row.seasons.length} seasons · ` : ''}
+                            {tab !== 'movies' && some ? `${row.seasons.filter((s) => picked.has(`s:${s.id}`)).length} of ${row.seasons.length} ${tab === 'games' ? 'games' : 'seasons'} picked · ` : ''}
                             {row.sub}
                             {onIt && ' · on the drive already'}
                           </span>
@@ -457,7 +474,7 @@ export const ExportPicker = clientEntry(
                       <span class="row-side">
                         {made && 'about '}
                         {formatSize(size)}
-                        {tab === 'shows' && row.seasons.length > 1 && (
+                        {(tab === 'games' || (tab === 'shows' && row.seasons.length > 1)) && (
                           <button
                             type="button"
                             class="quiet"
@@ -467,7 +484,7 @@ export const ExportPicker = clientEntry(
                               handle.update()
                             })}
                           >
-                            Seasons {isOpen ? '▴' : '▾'}
+                            {tab === 'games' ? 'Games' : 'Seasons'} {isOpen ? '▴' : '▾'}
                           </button>
                         )}
                       </span>
@@ -490,7 +507,8 @@ export const ExportPicker = clientEntry(
                                   />
                                   <span class="row-main">
                                     <span>
-                                      {season.label} · {season.itemIds.length} {season.itemIds.length === 1 ? 'episode' : 'episodes'}
+                                      {season.label}
+                                      {tab === 'shows' && ` · ${season.itemIds.length} ${season.itemIds.length === 1 ? 'episode' : 'episodes'}`}
                                     </span>
                                     {seasonMade && <span class="muted">{seasonMade}</span>}
                                     {seasonWarn && <span class="muted" style="color: var(--warning, #f2b56b)">{seasonWarn}</span>}
@@ -573,7 +591,8 @@ export const ExportPicker = clientEntry(
                 />
                 The originals too
               </label>
-              <p class="muted" style="font-size: 14px">Info and pictures always go. Watch history, playlists and game saves: later.</p>
+              <p class="muted" style="font-size: 14px">Info and pictures always go. Games go with every version of them; sizes and colours are for films. Watch history,
+                playlists, saved games, Switch keys and BIOS files don't go along.</p>
               <h3>To</h3>
               {drives.length === 0 ? (
                 <p class="muted">No USB drive found. Plug one in, then reload this page.</p>
@@ -596,7 +615,7 @@ export const ExportPicker = clientEntry(
               <p style="margin: 16px 0 4px; display: flex; justify-content: space-between; gap: 12px">
                 <span class="muted">
                   {chosenMovies.length} {chosenMovies.length === 1 ? 'movie' : 'movies'}, {showCount} {showCount === 1 ? 'show' : 'shows'}
-                  {showCount > 0 && ` (${chosenEpisodes.length} episodes)`}
+                  {showCount > 0 && ` (${chosenEpisodes.length} episodes)`}, {chosenGames.length} {chosenGames.length === 1 ? 'game' : 'games'}
                   {skipped > 0 && `, ${skipped} skipped`}
                 </span>
                 <strong>
@@ -639,7 +658,7 @@ export interface FoundExport {
   from: string
   createdAt: number
   videos: Videos
-  items: { id: string; type: 'movie' | 'episode'; title: string; kind: string; bytes: number; here: boolean }[]
+  items: { id: string; type: 'movie' | 'episode' | 'game'; title: string; kind: string; bytes: number; here: boolean }[]
   imported: boolean
 }
 
@@ -658,7 +677,7 @@ interface ImportJob {
   error: string | null
 }
 
-export const KIND_LABELS: Record<string, string> = { movies: 'Movies', shows: 'Shows', anime: 'Anime' }
+export const KIND_LABELS: Record<string, string> = { movies: 'Movies', shows: 'Shows', anime: 'Anime', games: 'Games' }
 
 export function exportDate(time: number): string {
   return new Date(time).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
@@ -724,7 +743,7 @@ export const ImportPicker = clientEntry(
             </span>
             <p class="muted">
               {percent(job.bytesDone, job.bytesTotal)} % · {job.done.length} of {job.items} in{job.current ? ` · now: ${job.current}` : ''}. Each one
-              can be watched as soon as it's in.
+              can be used as soon as it's in.
             </p>
             <button type="button" mix={on('click', () => void fetch('/api/import/stop', { method: 'POST' }).then(() => poll()))}>
               Stop
@@ -758,8 +777,9 @@ export const ImportPicker = clientEntry(
                     From {e.from}, {exportDate(e.createdAt)}
                   </strong>
                   <span class="muted">
-                    {e.driveName} · {e.items.length} {e.items.length === 1 ? 'thing' : 'things'} · {formatSize(e.items.reduce((s, i) => s + i.bytes, 0))} ·{' '}
-                    {e.videos === 'prepared' ? 'prepared copies' : e.videos === 'originals' ? 'originals' : 'originals and prepared copies'}
+                    {e.driveName} · {e.items.length} {e.items.length === 1 ? 'thing' : 'things'} · {formatSize(e.items.reduce((s, i) => s + i.bytes, 0))}
+                    {e.items.some((i) => i.type !== 'game') && ' · '}
+                    {e.items.every((i) => i.type === 'game') ? '' : e.videos === 'prepared' ? 'prepared copies' : e.videos === 'originals' ? 'originals' : 'originals and prepared copies'}
                   </span>
                 </span>
                 <span class="row-side">

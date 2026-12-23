@@ -3,15 +3,14 @@ import { redirect } from 'remix/response/redirect'
 import { createController } from 'remix/router'
 
 import { currentDeviceId, isDeviceId } from '../data/devices.ts'
-import { byItselfChoices, reportId, reportKinds, reportsByItself, reportsOn, sentReports, setReportsByItself, setReportsOn, startReport } from '../media/reports.ts'
-import type { ByItself, ReportKind, ReportState, SentReport } from '../media/reports.ts'
+import { byItselfChoices, reportId, reportsByItself, reportsOn, sentReports, setReportsByItself, setReportsOn, startReport } from '../media/reports.ts'
+import type { ByItself, ReportState, SentReport } from '../media/reports.ts'
 import { logPageError } from '../media/server-log.ts'
 import { routes } from '../routes.ts'
-import { ReportForm } from '../ui/public/report.tsx'
+import { SendReport } from '../ui/public/report.tsx'
 import { Document, ManageTabs } from './document.tsx'
 
-// "Something's wrong?" (/report, for everyone in the house, once reports are on), Manage › Reports, and where pages send
-// their errors.
+// Manage › Reports, and where pages send their errors.
 
 const STATES: Record<ReportState, string> = {
   making: 'Being made',
@@ -22,17 +21,16 @@ const STATES: Record<ReportState, string> = {
   failed: 'Didn’t work',
 }
 
-function ReportsPage(handle: Handle<{ on: boolean; id: string | null; byItself: { choice: ByItself; until: number | null }; made: string | null; sent: SentReport[] }>) {
+function ReportsPage(handle: Handle<{ on: boolean; id: string | null; byItself: { choice: ByItself; until: number | null }; sent: SentReport[] }>) {
   return () => {
-    let { on, id, byItself, made, sent } = handle.props
+    let { on, id, byItself, sent } = handle.props
     return (
       <Document title="Reports" nav="manage" crumbs={[{ label: 'Manage' }]}>
         <h1>Manage</h1>
         <ManageTabs active="reports" />
         <h2>Reports about problems</h2>
         <p class="muted" style="max-width: 760px">
-          For when someone else looks after this TMS for you. When it’s on, <strong>Something’s wrong?</strong> is in the menu: it sends them the
-          logs, so they can see what went wrong.
+          For when someone else looks after this TMS for you: a report sends them the logs, so they can see what went wrong.
         </p>
         <p class="muted" style="max-width: 760px">
           A report has error messages, versions, and details about this TMS and its devices. Names of movies, music and files can be in it, and
@@ -52,7 +50,7 @@ function ReportsPage(handle: Handle<{ on: boolean; id: string | null; byItself: 
                 ? `A report every day until ${new Date(byItself.until).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}, and when TMS keeps crashing. Then it goes back to what it was.`
                 : byItself.choice === 'crashes'
                   ? 'TMS sends a report when it, or the TV app on its box, keeps crashing. At most one a day.'
-                  : 'TMS only sends a report when someone presses the button.'}
+                  : 'TMS only sends a report when you press the button below.'}
             </p>
             <form method="post" action={routes.reports.byItself.href()} class="choice-row">
               {Object.entries(byItselfChoices).map(([value, label]) => (
@@ -63,12 +61,7 @@ function ReportsPage(handle: Handle<{ on: boolean; id: string | null; byItself: 
             </form>
           </section>
         )}
-        {on && made && <ReportForm key={made} kinds={[]} url="" stateUrl={routes.reports.state.href({ code: 'CODE' })} code={made} />}
-        {on && !made && (
-          <form method="post" action={routes.reports.now.href()} style="margin: 20px 0">
-            <button type="submit">Send a report now</button>
-          </form>
-        )}
+        {on && <SendReport url={routes.reports.send.href()} stateUrl={routes.reports.state.href({ code: 'CODE' })} />}
         {on && id && (
           <div class="form-card" style="margin-top: 20px">
             <h3 style="margin-top: 0">This TMS’s report ID</h3>
@@ -103,38 +96,17 @@ function ReportsPage(handle: Handle<{ on: boolean; id: string | null; byItself: 
 
 export const reportsController = createController(routes.reports, {
   actions: {
-    async index(context) {
-      if (!(await reportsOn(context.db))) return redirect(routes.reports.manage.href(), 302)
-      return context.render(
-        <Document title="Something’s wrong?" nav="report">
-          <div class="box-page">
-            <h1>Something’s wrong?</h1>
-            <p class="muted">
-              Send a report to the person who looks after TMS. It has TMS’s logs, where names of what you watch and play can be. Passwords are left out.
-            </p>
-            <ReportForm
-              kinds={Object.entries(reportKinds).map(([value, label]) => ({ value, label }))}
-              url={routes.reports.send.href()}
-              stateUrl={routes.reports.state.href({ code: 'CODE' })}
-            />
-          </div>
-        </Document>,
-      )
-    },
     async send(context) {
       if (!(await reportsOn(context.db))) return Response.json({ error: 'Reports are turned off (Manage › Reports).' }, { status: 403 })
       let body = (await context.request.json().catch(() => null)) as Record<string, unknown> | null
-      let kind = body?.kind
-      if (typeof kind !== 'string' || !Object.hasOwn(reportKinds, kind)) return Response.json({ error: 'Pick what it’s about.' }, { status: 400 })
       let text = (value: unknown, most: number) => (typeof value === 'string' ? value.slice(-most) : '')
       let code = await startReport(context.db, {
-        what: reportKinds[kind as ReportKind],
-        note: text(body?.note, 2000),
+        what: 'Sent from Manage',
         appLog: text(body?.appLog, 2_000_000),
         device: {
           id: isDeviceId(body?.device) ? body.device : currentDeviceId(context.request),
           browser: context.request.headers.get('User-Agent') ?? '',
-          page: text(body?.from, 500),
+          page: '',
           app: text(body?.app, 60),
         },
       })
@@ -146,7 +118,7 @@ export const reportsController = createController(routes.reports, {
     },
     async manage(context) {
       let on = await reportsOn(context.db)
-      return context.render(<ReportsPage on={on} id={on ? await reportId(context.db) : null} byItself={await reportsByItself(context.db)} made={/^\d{4}$/.exec(context.url.searchParams.get('made') ?? '')?.[0] ?? null} sent={await sentReports(context.db)} />)
+      return context.render(<ReportsPage on={on} id={on ? await reportId(context.db) : null} byItself={await reportsByItself(context.db)} sent={await sentReports(context.db)} />)
     },
     async save(context) {
       await setReportsOn(context.db, context.formData.get('on') === 'yes')
@@ -156,12 +128,6 @@ export const reportsController = createController(routes.reports, {
       let choice = context.formData.get('by_itself')
       if (typeof choice === 'string' && Object.hasOwn(byItselfChoices, choice)) await setReportsByItself(context.db, choice as ByItself)
       return redirect(routes.reports.manage.href(), 303)
-    },
-    async now(context) {
-      if (!(await reportsOn(context.db))) return redirect(routes.reports.manage.href(), 303)
-      let device = { id: currentDeviceId(context.request), browser: context.request.headers.get('User-Agent') ?? '', page: '', app: '' }
-      let code = await startReport(context.db, { what: 'Sent from Manage', device })
-      return redirect(`${routes.reports.manage.href()}?made=${code}`, 303)
     },
     async pageError(context) {
       logPageError(await context.request.json().catch(() => null), context.request.headers.get('User-Agent') ?? '')

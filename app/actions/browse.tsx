@@ -1,3 +1,4 @@
+import type { SectionKey } from '../data/empty-sections.ts'
 import type { Handle, RemixNode } from 'remix/component'
 import type { Database } from 'remix/data-table'
 import { inList } from 'remix/data-table'
@@ -871,7 +872,7 @@ function Tiles(handle: Handle<{ tiles: Tile[]; children?: RemixNode }>) {
 }
 
 // The phone's Watch and Listen tabs: the sections they group.
-export function renderSectionGroup(group: 'watch' | 'listen') {
+export function renderSectionGroup(group: 'watch' | 'listen', empty: SectionKey[] = []) {
   let tiles: Tile[] =
     group === 'watch'
       ? [
@@ -885,6 +886,9 @@ export function renderSectionGroup(group: 'watch' | 'listen') {
           { label: 'Audiobooks', href: routes.audiobooks.href(), icon: 'audiobooks' },
           { label: 'Podcasts', href: routes.podcasts.href(), icon: 'podcasts' },
         ]
+  // Sections with nothing in them aren't shown, unless none has anything.
+  let filled = tiles.filter((tile) => !empty.some((key) => key === tile.icon))
+  if (filled.length > 0) tiles = filled
   let title = group === 'watch' ? 'Watch' : 'Listen'
   return (
     <Document title={title} nav={group}>
@@ -905,7 +909,7 @@ export function renderOffline() {
 }
 
 // The phone's More tab: what the sidebar has at the bottom.
-export function renderMore(user: User | null, reports = false) {
+export function renderMore(user: User | null) {
   return (
     <Document title="More" nav="more">
       <h1>More</h1>
@@ -914,7 +918,6 @@ export function renderMore(user: User | null, reports = false) {
           { label: 'Downloads', note: 'On this phone', href: routes.offline.href(), icon: 'offline' },
           { label: 'Manage', note: 'New files, libraries, queue', href: routes.manage.index.href(), icon: 'manage' },
           { label: 'Get the app', note: 'Android, Linux…', href: routes.appDownloads.index.href(), icon: 'offline' },
-          ...(reports ? [{ label: 'Something’s wrong?', note: 'Send a report', href: routes.reports.index.href(), icon: 'help' as const }] : []),
           { label: user ? user.name : 'Pick a user', note: user ? 'Switch user' : undefined, href: routes.users.index.href(), icon: 'more' },
         ]}
       >

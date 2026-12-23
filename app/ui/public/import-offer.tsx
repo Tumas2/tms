@@ -142,7 +142,7 @@ export const ImportOffer = clientEntry(import.meta.url, function ImportOffer(han
               <span style={`width: ${percent}%`} />
             </span>
             <p class="muted">
-              {job.done.length} of {job.items} in{job.current ? ` · now: ${job.current}` : ''}. Each one can be watched as soon as it's in. You can
+              {job.done.length} of {job.items} in{job.current ? ` · now: ${job.current}` : ''}. Each one can be used as soon as it's in. You can
               go back to TMS meanwhile.
             </p>
             <button type="button" class="primary" mix={on('click', close)}>
@@ -170,7 +170,7 @@ export const ImportOffer = clientEntry(import.meta.url, function ImportOffer(han
           <h2>
             Where should the {(KIND_LABELS[kind] ?? kind).toLowerCase()} go?
           </h2>
-          <p class="muted">They need {formatSize(need)}. Originals and prepared copies both go to the place you pick.</p>
+          <p class="muted">They need {formatSize(need)}. {kind !== 'games' && 'Originals and prepared copies both go to the place you pick.'}</p>
           {(places[kind] ?? []).map((place) => (
             <button
               type="button"
@@ -290,7 +290,7 @@ export const ImportOffer = clientEntry(import.meta.url, function ImportOffer(han
           <p>
             <strong>{kinds.map((kind) => `${all.filter((i) => i.kind === kind).length} ${(KIND_LABELS[kind] ?? kind).toLowerCase()}`).join(', ')}</strong> ·{' '}
             {formatSize(all.reduce((sum, item) => sum + item.bytes, 0))}
-            {offer.videos !== 'originals' ? ' · ready to play at once' : ' · prepared here after'}
+            {items.every((item) => item.kind === 'games') ? '' : offer.videos !== 'originals' ? ' · ready to play at once' : ' · prepared here after'}
             {here.length > 0 && (
               <>
                 <br />

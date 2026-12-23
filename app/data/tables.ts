@@ -608,6 +608,7 @@ export const gameFiles = table({
   },
 })
 
+export type GameFolder = TableRow<typeof gameFolders>
 export type GameLibrary = TableRow<typeof gameLibraries>
 export type Game = TableRow<typeof games>
 export type GameFile = TableRow<typeof gameFiles>

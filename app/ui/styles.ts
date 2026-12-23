@@ -118,6 +118,7 @@ mark { background: transparent; color: var(--accent); font-weight: 700; }
 .tile strong { font-size: 17px; }
 .segmented { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; margin: 0 0 20px; border-radius: var(--radius); background: var(--surface); }
 .segmented a { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border-radius: var(--radius-sm); color: var(--text-2); font-weight: 600; font-size: 14px; text-decoration: none; }
+.manage-tabs a { padding: 0 12px; }
 .segmented a:hover { color: var(--text); }
 .segmented-label { display: flex; align-items: center; padding: 0 8px 0 10px; color: var(--text-3); font-size: 13px; font-weight: 700; }
 .list-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -250,9 +251,6 @@ mark { background: transparent; color: var(--accent); font-weight: 700; }
 .box-page .row-side > span { color: var(--text); }
 .box-section { margin-bottom: 32px; }
 .choice-row { display: flex; flex-wrap: wrap; gap: 10px; }
-.report-note { margin: 20px 0; }
-[data-tv] .report-note { display: none; }
-[data-tv] .report-note + button { margin-top: 24px; }
 .form-card h3 { margin-top: 16px; font-size: 15px; color: var(--text-2); }
 .form-card input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), .form-card select, .form-card textarea { background: var(--control); }
 .field { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; color: var(--text-2); font-size: 14px; font-weight: 600; }

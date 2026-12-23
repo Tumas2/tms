@@ -23,6 +23,7 @@ import {
   onlineMatches,
   people,
   extraVersions,
+  gameLibraries,
   sdrVersions,
   settings,
   smallVersions,
@@ -30,11 +31,13 @@ import {
   tags,
   tracks,
 } from '../data/tables.ts'
-import type { Library, LibraryType } from '../data/tables.ts'
+import type { GameLibrary, Library, LibraryType } from '../data/tables.ts'
 import { ulid } from '../data/ulid.ts'
 import { places } from './drives.ts'
-import { exportsOn, KIND_FOLDERS } from './export.ts'
-import type { ExportManifest } from './export.ts'
+import { exportsOn, KIND_FOLDERS, readManifest } from './export.ts'
+import type { ExportItem, ExportKind, ExportManifest } from './export.ts'
+import { addGame, driveGames, gamesHere, GAMES_FOLDER, planGame } from './game-transfer.ts'
+import type { GamePlan } from './game-transfer.ts'
 import { imagesDir } from './images.ts'
 import { PREPARED_FOLDER, preparedDirFor } from './prepared-place.ts'
 import { enqueue } from './queue.ts'
@@ -122,12 +125,13 @@ function matchKey(row: { source?: unknown; external_id?: unknown }): string {
 
 // Which of an export's items this TMS has already: the same item, or the same film or episode matched online.
 async function hereAlready(db: Database, manifest: ExportManifest): Promise<Set<string>> {
-  let here = new Set<string>()
+  let here = await gamesHere(db, rowsOf(manifest, 'game'))
   let matches = await db.findMany(onlineMatches)
   let itemByMatch = new Map(matches.filter((m) => m.item_id).map((m) => [matchKey(m), m.item_id!]))
   let showByMatch = new Map(matches.filter((m) => m.collection_id).map((m) => [matchKey(m), m.collection_id!]))
   let theirMatches = rowsOf(manifest, 'online_match')
   for (let item of manifest.items) {
+    if (item.type === 'game') continue
     if (await db.find(mediaItems, item.id)) {
       here.add(item.id)
       continue
@@ -197,12 +201,14 @@ export async function exportToOffer(db: Database): Promise<FoundExport | null> {
   return (await findExports(db)).find((e) => !e.imported && !notNow.has(e.id) && e.items.some((item) => !item.here)) ?? null
 }
 
+const kindLabel = (kind: ExportKind) => (kind === 'games' ? 'Games' : sections[kind].label)
+
 // Where each kind can go: this TMS's libraries of that kind, with free space.
-export async function destinations(db: Database, kinds: LibraryType[]): Promise<Record<string, { id: string; name: string; path: string; free: number }[]>> {
+export async function destinations(db: Database, kinds: ExportKind[]): Promise<Record<string, { id: string; name: string; path: string; free: number }[]>> {
   let result: Record<string, { id: string; name: string; path: string; free: number }[]> = {}
   for (let kind of kinds) {
     result[kind] = []
-    for (let library of await db.findMany(libraries, { where: { type: kind } })) {
+    for (let library of kind === 'games' ? await db.findMany(gameLibraries) : await db.findMany(libraries, { where: { type: kind } })) {
       let free = 0
       try {
         let stats = fs.statfsSync(library.root_path)
@@ -210,7 +216,7 @@ export async function destinations(db: Database, kinds: LibraryType[]): Promise<
       } catch {
         continue
       }
-      result[kind].push({ id: library.id, name: `${sections[kind].label} in ${library.root_path}`, path: library.root_path, free })
+      result[kind].push({ id: library.id, name: `${kindLabel(kind)} in ${library.root_path}`, path: library.root_path, free })
     }
   }
   return result
@@ -255,19 +261,25 @@ async function driveLibrary(db: Database, root: string, kind: LibraryType): Prom
 }
 
 // Brings in `itemIds` from the export at `folder`; `to`: where each kind goes.
-export async function startImport(db: Database, request: { folder: string; itemIds: string[]; to: Partial<Record<LibraryType, Destination>> }): Promise<ImportJob> {
+export async function startImport(db: Database, request: { folder: string; itemIds: string[]; to: Partial<Record<ExportKind, Destination>> }): Promise<ImportJob> {
   if (job?.status === 'copying') throw new Error('An import is running already.')
-  let manifest = JSON.parse(fs.readFileSync(path.join(request.folder, 'tms-export.json'), 'utf8')) as ExportManifest
+  let manifest = readManifest(request.folder)
+  if (!manifest) throw new Error('That export can’t be read.')
+  let list = manifest
   let here = await hereAlready(db, manifest)
   let picked = manifest.items.filter((item) => request.itemIds.includes(item.id))
   let wanted = picked.filter((item) => !here.has(item.id))
 
   // The library for each kind, made now for "keep them on this drive".
   let target = new Map<string, Library>()
+  let gamesTarget: GameLibrary | null = null
   for (let kind of new Set(wanted.map((item) => item.kind))) {
     let to = request.to[kind]
-    if (!to) throw new Error(`Where should the ${sections[kind].label.toLowerCase()} go?`)
-    if ('keepOnDrive' in to) target.set(kind, await driveLibrary(db, path.join(request.folder, KIND_FOLDERS[kind]!), kind))
+    if (!to) throw new Error(`Where should the ${kindLabel(kind).toLowerCase()} go?`)
+    if (kind === 'games') {
+      gamesTarget = 'keepOnDrive' in to ? await driveGames(db, path.join(request.folder, GAMES_FOLDER)) : await db.find(gameLibraries, to.library)
+      if (!gamesTarget) throw new Error('That games folder is gone.')
+    } else if ('keepOnDrive' in to) target.set(kind, await driveLibrary(db, path.join(request.folder, KIND_FOLDERS[kind]!), kind))
     else {
       let library = await db.find(libraries, to.library)
       if (!library || library.type !== kind) throw new Error('That library is gone.')
@@ -277,7 +289,7 @@ export async function startImport(db: Database, request: { folder: string; itemI
 
   // What to copy for each item (nothing when it stays on the drive).
   let files = rowsOf(manifest, 'media_file')
-  let plan = wanted.map((item) => {
+  let plan: { item: ExportItem; root: string; copies: [string, string][]; library?: Library; game?: GamePlan }[] = wanted.filter((item) => item.type !== 'game').map((item) => {
     let library = target.get(item.kind)!
     let source = path.join(request.folder, KIND_FOLDERS[item.kind]!)
     let inPlace = path.resolve(library.root_path) === path.resolve(source)
@@ -289,12 +301,20 @@ export async function startImport(db: Database, request: { folder: string; itemI
       let goes = inPlace ? prepared : preparedDirFor(library, String(file.id))
       if (!inPlace && fs.existsSync(prepared)) for (let name of listFiles(prepared)) copies.push([path.join(prepared, name), path.join(goes, name)])
     }
-    return { item, library, copies }
+    return { item, root: library.root_path, library, copies }
   })
+  let gamePlans: GamePlan[] = []
+  for (let item of wanted.filter((i) => i.type === 'game')) {
+    let row = rowsOf(manifest, 'game').find((game) => game.id === item.id)
+    if (!row || !gamesTarget) continue
+    let game = await planGame(db, path.join(request.folder, GAMES_FOLDER), manifest.rows, row, gamesTarget, gamePlans)
+    gamePlans.push(game)
+    plan.push({ item, root: gamesTarget.root_path, copies: game.copies, game })
+  }
   let total = plan.reduce((sum, step) => sum + step.copies.reduce((s, [from]) => s + sizeOf(from), 0), 0)
   // Room on each drive it goes to.
   let needs = new Map<string, number>()
-  for (let step of plan) needs.set(step.library.root_path, (needs.get(step.library.root_path) ?? 0) + step.copies.reduce((s, [from]) => s + sizeOf(from), 0))
+  for (let step of plan) needs.set(step.root, (needs.get(step.root) ?? 0) + step.copies.reduce((s, [from]) => s + sizeOf(from), 0))
   for (let [root, bytes] of needs) {
     // Kept on the drive: nothing is copied, however full it is.
     if (bytes === 0) continue
@@ -321,25 +341,28 @@ export async function startImport(db: Database, request: { folder: string; itemI
   void (async () => {
     let added: string[] = []
     try {
-      let ids = new Ids(db, manifest)
+      let ids = new Ids(db, list)
       for (let step of plan) {
         running.current = step.item.title
         for (let [from, to] of step.copies) await copyInto(from, to, controller.signal, (n) => (running.bytesDone += n))
-        await addItem(db, manifest, ids, request.folder, step.item.id, step.library)
+        if (step.game) await addGame(db, step.game, list.rows, (image) => addImage(db, request.folder, image))
+        else if (step.library) await addItem(db, list, ids, request.folder, step.item.id, step.library)
         added.push(step.item.id)
         running.done.push(step.item.title)
         bump('queue')
       }
       running.current = null
       running.status = 'done'
-      if (picked.length === manifest.items.length || manifest.items.every((item) => here.has(item.id) || added.includes(item.id))) await markImported(db, manifest.id)
+      if (picked.length === list.items.length || list.items.every((item) => here.has(item.id) || added.includes(item.id))) await markImported(db, list.id)
     } catch (error) {
       running.status = controller.signal.aborted ? 'stopped' : 'failed'
       running.error = controller.signal.aborted ? null : (error as Error).message
     } finally {
       running.finishedAt = Date.now()
       if (stopJob === controller) stopJob = null
-      if (added.length > 0) await notify(db, { kind: 'ready', title: `${added.length} from ${manifest.server.name}`, itemIds: added, count: added.length })
+      // Games have no notification of their own.
+      let films = added.filter((id) => !gamePlans.some((plan) => plan.game.id === id))
+      if (films.length > 0) await notify(db, { kind: 'ready', title: `${films.length} from ${list.server.name}`, itemIds: films, count: films.length })
     }
   })()
   return job
@@ -389,6 +412,14 @@ async function create(db: Database, table: Parameters<Database['create']>[0], ro
   } catch {
     // There already (an earlier import, or shared with another item): fine.
   }
+}
+
+async function addImage(db: Database, folder: string, image: Row) {
+  if (await db.find(images, String(image.id))) return
+  let from = path.join(folder, IMAGES, String(image.id))
+  if (!fs.existsSync(from)) return
+  fs.cpSync(from, path.join(imagesDir, String(image.id)), { recursive: true })
+  await create(db, images, image)
 }
 
 // Adds one item with everything it needs, after its files are in place.
@@ -461,13 +492,7 @@ async function addItem(db: Database, manifest: ExportManifest, ids: Ids, folder:
   })
   await addPeopleAndTags(db, manifest, ids, { item_id: itemId })
   newImages.push(...rows('image', (r) => r.item_id === itemId))
-  for (let image of newImages) {
-    if (await db.find(images, String(image.id))) continue
-    let from = path.join(folder, IMAGES, String(image.id))
-    if (!fs.existsSync(from)) continue
-    fs.cpSync(from, path.join(imagesDir, String(image.id)), { recursive: true })
-    await create(db, images, image)
-  }
+  for (let image of newImages) await addImage(db, folder, image)
   // Brought without prepared versions (originals only): prepared here, in the background.
   let unprepared = rows('media_file', (r) => r.item_id === itemId).map((r) => String(r.id))
   let waiting: string[] = []

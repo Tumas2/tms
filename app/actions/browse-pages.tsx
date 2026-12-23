@@ -45,8 +45,8 @@ export const browsePages = {
   ),
   podcasts: createAction(routes.podcasts, async (context) => context.render(await renderPodcastList(context.db, context.user, context.url.searchParams))),
   youtube: createAction(routes.youtube, async (context) => context.render(await renderChannelList(context.db, context.user))),
-  watchSections: createAction(routes.watchSections, (context) => context.render(renderSectionGroup('watch'))),
-  listenSections: createAction(routes.listenSections, (context) => context.render(renderSectionGroup('listen'))),
+  watchSections: createAction(routes.watchSections, (context) => context.render(renderSectionGroup('watch', context.shell?.empty))),
+  listenSections: createAction(routes.listenSections, (context) => context.render(renderSectionGroup('listen', context.shell?.empty))),
   offline: createAction(routes.offline, (context) => context.render(renderOffline())),
-  more: createAction(routes.more, (context) => context.render(renderMore(context.user, context.shell?.reports))),
+  more: createAction(routes.more, (context) => context.render(renderMore(context.user))),
 }

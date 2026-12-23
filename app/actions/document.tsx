@@ -96,7 +96,7 @@ export function Document(handle: Handle<DocumentProps>) {
               userName={activeUserName()}
               newFiles={newFilesCount()}
               notifications={shellCounts()?.notifications ?? null}
-              reports={shellCounts()?.reports ?? false}
+              empty={shellCounts()?.empty}
               query={currentQuery()}
               path={currentPath()}
               built={live && live.length > 0 ? getVersions() : null}
@@ -110,7 +110,7 @@ export function Document(handle: Handle<DocumentProps>) {
 }
 
 // The tabs at the top of every Manage page.
-export function ManageTabs(handle: Handle<{ active: 'review' | 'libraries' | 'music' | 'queue' | 'backups' | 'export' | 'import' | 'updates' | 'online' | 'trash' | 'devices' | 'reports' }>) {
+export function ManageTabs(handle: Handle<{ active: 'review' | 'libraries' | 'music' | 'queue' | 'backups' | 'transfer' | 'updates' | 'online' | 'trash' | 'devices' | 'reports' }>) {
   return () => {
     let { active } = handle.props
     let newFiles = newFilesCount()
@@ -121,15 +121,14 @@ export function ManageTabs(handle: Handle<{ active: 'review' | 'libraries' | 'mu
       { key: 'queue', label: 'Queue', href: routes.manage.queue.href() },
       { key: 'devices', label: 'Devices', href: routes.devicesPages.index.href() },
       { key: 'backups', label: 'Backups', href: routes.manage.backups.href() },
-      { key: 'export', label: 'Export', href: routes.transfer.exportPage.href() },
-      { key: 'import', label: 'Import', href: routes.transfer.importPage.href() },
+      { key: 'transfer', label: 'Export & import', href: routes.transfer.exportPage.href() },
       { key: 'updates', label: 'Updates', href: routes.manage.updates.href() },
       { key: 'reports', label: 'Reports', href: routes.reports.manage.href() },
       { key: 'online', label: 'Online info', href: routes.manage.online.href() },
       { key: 'trash', label: 'Trash', href: routes.manage.trash.href() },
     ]
     return (
-      <nav aria-label="Manage" class="segmented scroll-row">
+      <nav aria-label="Manage" class="segmented scroll-row manage-tabs">
         {tabs.map((tab) => (
           <a key={tab.key} href={tab.href} aria-current={active === tab.key ? 'page' : undefined}>
             {tab.label}

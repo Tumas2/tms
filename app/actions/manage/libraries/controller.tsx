@@ -3,6 +3,7 @@ import type { Handle } from 'remix/component'
 import type { Database } from 'remix/data-table'
 import { redirect } from 'remix/response/redirect'
 import { createController } from 'remix/router'
+import { getContext } from 'remix/middleware/async-context'
 
 import { sections } from '../../../data/browse.ts'
 import { CONSOLES, consoleForFolder } from '../../../data/consoles.ts'
@@ -26,6 +27,7 @@ import { routes } from '../../../routes.ts'
 import { Icon } from '../../../ui/public/icons.tsx'
 import { LiveScan } from '../../../ui/public/live.tsx'
 import { formatSize, formKey } from '../../../ui/format.ts'
+import { SECTIONS } from '../../../ui/shell.tsx'
 import { Document, ManageTabs } from '../../document.tsx'
 import { SubmitButton } from '../../../ui/public/submit-button.tsx'
 
@@ -510,9 +512,16 @@ function VersionsForm(handle: Handle<{ library: Library; info: VersionsInfo; con
   }
 }
 
+// The sections left out of the menu (app/data/empty-sections.ts).
+function hiddenSections() {
+  let empty: string[] = getContext().shell?.empty ?? []
+  return SECTIONS.filter((section) => empty.includes(section.key))
+}
+
 function LibrariesPage(handle: Handle<{ rows: LibraryRow[]; state?: FormState; confirm?: VersionsConfirm; coloursConfirm?: ColoursConfirm }>) {
   return () => {
     let { rows, state, confirm, coloursConfirm } = handle.props
+    let hidden = hiddenSections()
     let errorFor = (target: string) => (state?.target === target ? state.error : null)
     let deleteErrorFor = (target: string) => (state?.target === `delete:${target}` ? state.error : null)
     let pathFor = (target: string, stored: string) => (state?.target === target ? state.values.path : stored)
@@ -527,6 +536,18 @@ function LibrariesPage(handle: Handle<{ rows: LibraryRow[]; state?: FormState; c
           A library is a folder with media of one type. Several folders of the same type show up together, e.g. all Movies
           folders appear under Movies.
         </p>
+        {hidden.length > 0 && (
+          <p class="muted">
+            Not in the menu, because there's nothing in them yet:{' '}
+            {hidden.map((section, i) => (
+              <span key={section.label}>
+                {i > 0 && ', '}
+                <a href={section.href}>{section.label}</a>
+              </span>
+            ))}
+            {hidden.some((section) => section.key === 'podcasts' || section.key === 'youtube') ? '. Podcasts and YouTube channels are added on their own pages.' : '.'}
+          </p>
+        )}
         {rows.length === 0 ? (
           <p>No libraries yet. Add one below.</p>
         ) : (

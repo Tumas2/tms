@@ -12,8 +12,8 @@ import { driveOf, findWarnings } from './health.ts'
 import { redact, sealReport } from './report-seal.ts'
 import { recentLog } from './server-log.ts'
 
-// Reports about problems, for whoever looks after this TMS: "Something's wrong?" (app/actions/reports.tsx) sends the logs
-// and what's going on, locked (report-seal.ts), to a mailbox on TMS's website. Off until it's turned on in Manage ›
+// Reports about problems, for whoever looks after this TMS: Manage › Reports (app/actions/reports.tsx) sends the logs and
+// what's going on, locked (report-seal.ts), to a mailbox on TMS's website. Off until it's turned on in Manage ›
 // Reports; the mailbox only takes reports from the report IDs on its list. By itself, TMS sends one when it, or the TV app
 // on its box, keeps stopping (at most once a day), or every day for a week to follow a problem, or never: a choice there.
 //
@@ -42,9 +42,6 @@ const MOST_WAITING = 10
 
 const folder = path.join(dataDir, 'reports')
 const outbox = path.join(folder, 'outbox')
-
-export const reportKinds = { video: 'Video', sound: 'Sound', games: 'Games', other: 'Something else' } as const
-export type ReportKind = keyof typeof reportKinds
 
 // making: the logs are being collected; waiting: not sent yet, tried again by itself; refused: the ID isn't on the list
 // (tried again too); later: the mailbox has had enough of them today.
@@ -207,7 +204,6 @@ async function part(make: () => unknown): Promise<unknown> {
 
 export interface ReportInput {
   what: string
-  note?: string
   // From the page it was sent from: the device, the page, and the app's own log.
   device?: { id: string | null; browser: string; page: string; app: string }
   appLog?: string
@@ -219,7 +215,6 @@ export async function collectReport(db: Database, code: string, input: ReportInp
   let about = {
     code,
     what: input.what,
-    note: input.note ?? '',
     at: new Date().toISOString(),
     device: input.device ?? null,
     server: await part(() => loadServerInfo(db)),

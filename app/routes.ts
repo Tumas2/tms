@@ -35,17 +35,15 @@ export const routes = route({
   tv: get('/tv'),
   // The TMS box's own settings (Bluetooth); only shows anything on the box.
   box: get('/box'),
-  // Reports about problems (app/media/reports.ts): "Something's wrong?", sending one (JSON) and how far it is, Manage ›
-  // Reports, and where pages send their errors for the log.
+  // Reports about problems (app/media/reports.ts): sending one (JSON) and how far it is, Manage › Reports, and
+  // where pages send their errors for the log.
   reports: {
-    index: get('/report'),
     send: post('/api/report'),
     state: get('/api/report/:code'),
     manage: get('/manage/reports'),
     save: post('/manage/reports'),
-    // What TMS sends by itself (by_itself=off|crashes|daily), and one right away.
+    // What TMS sends by itself (by_itself=off|crashes|daily).
     byItself: post('/manage/reports/by-itself'),
-    now: post('/manage/reports/now'),
     pageError: post('/api/page-error'),
   },
   // Export to a USB drive and import from one: the Manage pages, and JSON for them and the TV.
