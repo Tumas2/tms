@@ -150,12 +150,13 @@ pub fn setup_tv(app: &tauri::AppHandle) {
 /// controller is gone (an 8BitDo N64 controller turned off and on again during a game):
 /// the dead device then wakes the main loop all the time and the app runs at full CPU. Such a device
 /// is swapped for a pipe that never has anything to read; the controller's new device is picked up
-/// as usual.
+/// as usual. The pipe answers "nothing now" at once, as a device does: libmanette reads it from the main loop, and one
+/// that waits froze the whole app (no game menu any more) as soon as a controller was unplugged.
 #[cfg(target_os = "linux")]
 fn silence_dead_controllers() {
   std::thread::spawn(|| {
     let mut fds = [0i32; 2];
-    if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+    if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_NONBLOCK | libc::O_CLOEXEC) } != 0 {
       return;
     }
     loop {

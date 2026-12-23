@@ -772,6 +772,8 @@ impl Games {
   /// on, and the save whenever RetroArch has written a new one.
   fn follow(&self, session: u64, pid: u32, save_file: &Path, mut sent: Option<String>, shots: &Path, card: Option<&Path>) {
     let mut was_paused = false;
+    // On the TV nothing else says how to get out of a game.
+    let mut say_menu = crate::desktop::tv_mode().then(|| Instant::now() + Duration::from_secs(4));
     let mut next_save_check = Instant::now() + SAVE_CHECK_EVERY;
     loop {
       std::thread::sleep(STATUS_EVERY);
@@ -807,6 +809,10 @@ impl Games {
       }
       if let Some(p) = now_paused {
         was_paused = p;
+      }
+      if now_paused == Some(false) && say_menu.is_some_and(|at| Instant::now() >= at) {
+        say_menu = None;
+        send("SHOW_MSG Menu and Quit: hold Start, or Back on the remote");
       }
       if Instant::now() >= next_save_check {
         next_save_check = Instant::now() + SAVE_CHECK_EVERY;
