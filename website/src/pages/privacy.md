@@ -7,7 +7,8 @@ description: What TMS keeps, what leaves your home, and what this website does.
 ## In short
 
 - Your media, your profiles and what you watch stay on your own server.
-- There's no account, no ads and no tracking. TMS doesn't report anything to us.
+- There's no account, no ads and no tracking. TMS doesn't report anything to us, unless you turn on
+  [problem reports](#problem-reports).
 - TMS does ask some services on the internet for things like posters and podcast episodes. They're all listed below.
 
 ## What stays at home
@@ -35,16 +36,39 @@ Like any website, each of these services sees your home's internet address when 
 | [EmulatorJS](https://emulatorjs.org) | Playing a game in the browser | A request for the emulator, not the game |
 | libretro | The Windows and Linux app fetching RetroArch, if your server doesn't have it | An ordinary download |
 | GitHub | The server, the apps and the TV box checking for a new version, and downloading it. The server also fetches the apps' emulators there, the first time each is needed | An ordinary download |
+| This website, tms.tums.se | Sending a [problem report](#problem-reports), only if you've turned that on | The report, encrypted, and your TMS's report ID |
 
 With a TMDB key, new movies are looked up by themselves. You can turn that off in **Manage › Online info**. The other
 lookups happen when you search, or for things you've already matched. While you choose a match, your browser loads the
 small pictures straight from the service.
 
-These services have their own privacy policies.
+The other services have their own privacy policies.
+
+## Problem reports
+
+TMS can send a report to its maintainer, the person who makes TMS, when something goes wrong. **This is off** until you
+turn it on in **Manage › Reports**.
+
+- **When one is sent:** when someone in your home presses **Something's wrong?**. TMS also sends one by itself when it, or
+  the TV app on a TMS box, keeps stopping or doesn't answer. That's normally at most once a day, and the same switch
+  turns it off.
+- **What's in it:** what you wrote, the logs from TMS, the app and the TMS box, errors, failed jobs, versions, and details
+  about your hardware, drives, devices and home network. That can include the names of your movies, music, games, files,
+  folders, devices and Wi-Fi.
+- **What's left out:** TMS removes the passwords, keys and cookies it finds before sending. If you write something
+  yourself, leave out anything private.
+- **Who can read it:** only the maintainer. It's encrypted before it leaves your home, and neither this website nor one.com,
+  which hosts it, can open it.
+- **Who can send one:** only a TMS whose report ID the maintainer has added to a list. Reports from any other are refused,
+  and not saved.
+- **How long it stays on this website:** until the maintainer collects it. One that's never collected is deleted when the
+  next report comes in after 30 days.
 
 ## This website
 
 This website has no cookies, no ads and no visitor statistics, and its fonts come from the site itself. It's hosted by
 one.com, which may keep ordinary server logs, as web hosts do.
+
+It also receives [problem reports](#problem-reports) from TMS servers where they're turned on.
 
 Links to GitHub, including the app download, take you to GitHub, which has its own privacy policy.
