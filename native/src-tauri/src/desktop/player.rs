@@ -26,7 +26,44 @@ pub struct Player {
   folder: PathBuf,
   socket: PathBuf,
   sessions: AtomicU64,
-  process: Mutex<Option<Child>>,
+  current: Current,
+}
+
+/// The mpv that's playing, one at a time. Two starts at once (OK pressed twice) both ran before: the second took the
+/// first one's place here, and the first played on behind it with nobody to stop it.
+#[derive(Default)]
+struct Current {
+  // Held while a video starts or is stopped, so those come one after another.
+  changing: Mutex<()>,
+  process: Mutex<Option<(u64, Child)>>,
+}
+
+impl Current {
+  /// Stops what plays, then starts the new one.
+  fn replace(&self, start: impl FnOnce() -> Result<(u64, Child), String>) -> Result<u64, String> {
+    let _changing = self.changing.lock().unwrap();
+    self.kill();
+    let (session, child) = start()?;
+    *self.process.lock().unwrap() = Some((session, child));
+    Ok(session)
+  }
+
+  fn stop(&self) {
+    let _changing = self.changing.lock().unwrap();
+    self.kill();
+  }
+
+  fn kill(&self) {
+    if let Some((_, mut child)) = self.process.lock().unwrap().take() {
+      let _ = child.kill();
+      let _ = child.wait();
+    }
+  }
+
+  /// Whether this session's mpv still runs (not another one's).
+  fn alive(&self, session: u64) -> bool {
+    self.process.lock().unwrap().as_mut().is_some_and(|(s, child)| *s == session && matches!(child.try_wait(), Ok(None)))
+  }
 }
 
 impl Player {
@@ -38,7 +75,7 @@ impl Player {
     std::fs::write(folder.join("fonts/tms-figtree-latin-regular.ttf"), FONT_REGULAR).map_err(|e| e.to_string())?;
     std::fs::write(folder.join("fonts/tms-figtree-latin-bold.ttf"), FONT_BOLD).map_err(|e| e.to_string())?;
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp"));
-    Ok(Arc::new(Player { app: app.clone(), folder, socket: runtime.join("tms-mpv.sock"), sessions: AtomicU64::new(0), process: Mutex::new(None) }))
+    Ok(Arc::new(Player { app: app.clone(), folder, socket: runtime.join("tms-mpv.sock"), sessions: AtomicU64::new(0), current: Current::default() }))
   }
 
   fn emit(&self, session: u64, mut event: Value) {
@@ -53,7 +90,14 @@ impl Player {
   /// language as codes, e.g. ["en", "eng"]), pad (the controller's name), next ({label, title}),
   /// autoplay, subtitles [{url, label, language}]. → the session number.
   pub fn play(self: &Arc<Self>, options: &Value) -> Result<u64, String> {
-    self.stop();
+    let session = self.current.replace(|| self.start(options))?;
+    let subtitles = options["subtitles"].as_array().cloned().unwrap_or_default();
+    let me = self.clone();
+    std::thread::spawn(move || me.follow(session, subtitles));
+    Ok(session)
+  }
+
+  fn start(&self, options: &Value) -> Result<(u64, Child), String> {
     let url = options["url"].as_str().filter(|u| u.starts_with("http://") || u.starts_with("https://")).ok_or("Only addresses on the network can be played")?;
     let start = options["start"].as_f64().unwrap_or(0.0).max(0.0);
     let title = options["title"].as_str().unwrap_or_default();
@@ -127,34 +171,23 @@ impl Player {
       .stderr(Stdio::null())
       .spawn()
       .map_err(|e| format!("The player didn't start: {e}"))?;
-    let session = self.sessions.fetch_add(1, Ordering::SeqCst) + 1;
-    *self.process.lock().unwrap() = Some(child);
-    let subtitles = options["subtitles"].as_array().cloned().unwrap_or_default();
-    let me = self.clone();
-    std::thread::spawn(move || me.follow(session, subtitles));
-    Ok(session)
+    Ok((self.sessions.fetch_add(1, Ordering::SeqCst) + 1, child))
   }
 
   pub fn stop(&self) {
-    if let Some(mut child) = self.process.lock().unwrap().take() {
-      let _ = child.kill();
-      let _ = child.wait();
-    }
-  }
-
-  fn alive(&self) -> bool {
-    self.process.lock().unwrap().as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)))
+    self.current.stop();
   }
 
   /// Talks to mpv over its socket: adds the subtitles, follows the position, and says when it ends.
   fn follow(&self, session: u64, subtitles: Vec<Value>) {
     let mut stream = None;
     for _ in 0..100 {
-      if !self.alive() {
+      if !self.current.alive(session) {
         break;
       }
       if let Ok(s) = UnixStream::connect(&self.socket) {
-        stream = Some(s);
+        // The next video uses the same socket.
+        stream = self.current.alive(session).then_some(s);
         break;
       }
       std::thread::sleep(Duration::from_millis(100));
@@ -212,8 +245,8 @@ impl Player {
         }
       }
     }
-    if let Some(mut child) = self.process.lock().unwrap().take() {
-      let _ = child.wait();
+    while self.current.alive(session) {
+      std::thread::sleep(Duration::from_millis(50));
     }
     if ended {
       self.emit(session, json!({ "type": "ended", "position": duration.unwrap_or(position), "duration": duration }));
@@ -279,6 +312,46 @@ fn total_memory_mib() -> Option<u64> {
   let text = std::fs::read_to_string("/proc/meminfo").ok()?;
   let kib: u64 = text.lines().find(|l| l.starts_with("MemTotal:"))?.split_whitespace().nth(1)?.parse().ok()?;
   Some(kib / 1024)
+}
+
+#[cfg(test)]
+mod current_tests {
+  use super::Current;
+  use std::process::Command;
+  use std::sync::Arc;
+
+  fn running(pid: u32) -> bool {
+    std::path::Path::new(&format!("/proc/{pid}")).exists()
+  }
+
+  #[test]
+  fn two_starts_at_once_leave_one_playing_and_stop_leaves_none() {
+    let current = Arc::new(Current::default());
+    let starts: Vec<_> = (1..=4u64)
+      .map(|session| {
+        let current = current.clone();
+        std::thread::spawn(move || {
+          let mut pid = 0;
+          current
+            .replace(|| {
+              // As long as a real start takes to ask TMS for the video's files.
+              std::thread::sleep(std::time::Duration::from_millis(50));
+              let child = Command::new("sleep").arg("30").spawn().map_err(|e| e.to_string())?;
+              pid = child.id();
+              Ok((session, child))
+            })
+            .unwrap();
+          (session, pid)
+        })
+      })
+      .collect();
+    let started: Vec<_> = starts.into_iter().map(|t| t.join().unwrap()).collect();
+    let alive: Vec<_> = started.iter().filter(|(_, pid)| running(*pid)).collect();
+    assert_eq!(alive.len(), 1);
+    assert!(started.iter().all(|(session, _)| current.alive(*session) == (*session == alive[0].0)));
+    current.stop();
+    assert!(started.iter().all(|(_, pid)| !running(*pid)));
+  }
 }
 
 #[cfg(test)]
