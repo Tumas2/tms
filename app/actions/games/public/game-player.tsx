@@ -891,7 +891,9 @@ export const GamePlayer = clientEntry(import.meta.url, function GamePlayer(handl
   // Escape or Back opens and closes the menu; the arrows move in it.
   function listenForKeys(signal: AbortSignal) {
     let onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' || event.key === 'BrowserBack' || event.key === 'GoBack') {
+      // In TMS's apps a remote's Delete and Menu too, as they open it (pads.rs).
+      let remote = native && menuOpen && (event.key === 'Backspace' || event.key === 'ContextMenu')
+      if (event.key === 'Escape' || event.key === 'BrowserBack' || event.key === 'GoBack' || remote) {
         event.preventDefault()
         event.stopPropagation()
         if (slotsView) backToMenu()

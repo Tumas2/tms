@@ -116,6 +116,8 @@ pub struct Games {
   last_change: Mutex<Option<Instant>>,
   // The TMS window is in front of the game (the menu shows).
   tms_on_top: Mutex<bool>,
+  // When the menu closed last: the press that closed it doesn't open it again.
+  menu_closed: Mutex<Option<Instant>>,
   // Windows: RetroArch's window inside TMS's (embed_windows.rs): (RetroArch's, TMS's)
   #[cfg(windows)]
   embedded: Mutex<Option<(isize, isize)>>,
@@ -139,6 +141,7 @@ pub fn setup(app: &AppHandle) -> Result<(), String> {
     working: Mutex::new(false),
     last_change: Mutex::new(None),
     tms_on_top: Mutex::new(false),
+    menu_closed: Mutex::new(None),
     #[cfg(windows)]
     embedded: Mutex::new(None),
     #[cfg(windows)]
@@ -756,13 +759,12 @@ impl Games {
       let games = self.clone();
       std::thread::spawn(move || games.resume_when_running(session, &url));
     }
-    // Hold Start or Select + Start: the menu (Home and Escape pause in RetroArch itself).
+    // Hold Start or Select + Start, or a remote's Back or Menu: the menu (a controller's Home and Escape pause in
+    // RetroArch itself).
     #[cfg(target_os = "linux")]
     let _watcher = {
       let games = self.clone();
-      crate::desktop::pads::Watcher::start(false, move || {
-        let _ = games.menu(true);
-      })
+      crate::desktop::pads::Watcher::start(false, move || games.ask_menu())
     };
     self.follow(session, pid, &save_file, sent, &shots, card.as_deref());
     Ok(())
@@ -909,6 +911,7 @@ impl Games {
       return;
     }
     *self.tms_on_top.lock().unwrap() = false;
+    *self.menu_closed.lock().unwrap() = Some(Instant::now());
     #[cfg(target_os = "linux")]
     match crate::desktop::profile::value("window.menu").as_deref() {
       Some("cage") => {
@@ -973,6 +976,15 @@ impl Games {
     std::thread::sleep(Duration::from_secs(1));
     if let Err(e) = self.state_load(&json!({ "url": url })) {
       self.emit(session, json!({ "type": "resume-failed", "message": format!("That state didn't load ({e}), so it starts from the game's save") }));
+    }
+  }
+
+  /// A controller or remote asks for the menu, unless it's open or was closed just now (the page gets the same press).
+  #[cfg(target_os = "linux")]
+  fn ask_menu(&self) {
+    let just_closed = self.menu_closed.lock().unwrap().is_some_and(|at| at.elapsed() < Duration::from_millis(700));
+    if !*self.tms_on_top.lock().unwrap() && !just_closed {
+      let _ = self.menu(true);
     }
   }
 
@@ -1530,11 +1542,9 @@ impl Games {
     });
     *self.tms_on_top.lock().unwrap() = false;
     self.emit(session, json!({ "type": "progress", "percent": 100 }));
-    // Home, hold Start or Select + Start: the menu (Eden has no pause of its own to follow).
+    // Home, hold Start or Select + Start, or a remote's Back: the menu (Eden has no pause of its own to follow).
     let games = self.clone();
-    let _watcher = crate::desktop::pads::Watcher::start(true, move || {
-      let _ = games.menu(true);
-    });
+    let _watcher = crate::desktop::pads::Watcher::start(true, move || games.ask_menu());
     loop {
       std::thread::sleep(STATUS_EVERY);
       let mut running = self.running.lock().unwrap();

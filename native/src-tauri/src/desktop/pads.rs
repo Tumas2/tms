@@ -1,5 +1,6 @@
 //! Watches the controllers while a game runs in RetroArch (Linux): holding Start for a second, or
-//! Select + Start, opens TMS's game menu. RetroArch can only pause on a single button (Home), so the
+//! Select + Start, opens TMS's game menu. In TV mode the remotes too: Back, Delete, Home or Menu, as one remote can send
+//! different ones (with its mouse on or off), and RetroArch knows only Escape. RetroArch can only pause on a single button (Home), so the
 //! app reads the controllers itself (Linux's evdev, read only: RetroArch still gets every press).
 
 use std::collections::HashMap;
@@ -15,6 +16,9 @@ const BTN_SOUTH: u32 = 304;
 const BTN_SELECT: u16 = 314;
 const BTN_START: u16 = 315;
 const BTN_MODE: u16 = 316; // Home
+const KEY_ESC: u16 = 1;
+/// A remote's buttons for the menu: Backspace (Delete), Menu (KEY_COMPOSE, KEY_MENU), Back, Home.
+const REMOTE_KEYS: [u16; 5] = [14, 127, 139, 158, 172];
 const START_HOLD: Duration = Duration::from_secs(1);
 const RESCAN_EVERY: Duration = Duration::from_secs(2);
 const O_NONBLOCK: i32 = 0o4000;
@@ -22,16 +26,24 @@ const O_NONBLOCK: i32 = 0o4000;
 const EVENT_SIZE: usize = 24;
 
 fn is_gamepad(name: &str) -> bool {
+  has_key(name, BTN_SOUTH)
+}
+
+fn is_remote(name: &str) -> bool {
+  !is_gamepad(name) && REMOTE_KEYS.iter().any(|key| has_key(name, u32::from(*key)))
+}
+
+fn has_key(name: &str, key: u32) -> bool {
   // The key capabilities are hex words, the last one holding bits 0-63.
   let Ok(text) = std::fs::read_to_string(format!("/sys/class/input/{name}/device/capabilities/key")) else { return false };
   let words: Vec<&str> = text.split_whitespace().collect();
-  // BTN_SOUTH (304) is in the 5th word from the end (bits 256-319).
-  let index = (BTN_SOUTH / 64) as usize;
+  // 64 keys in each word, the lowest in the last one.
+  let index = (key / 64) as usize;
   if words.len() <= index {
     return false;
   }
   let word = u64::from_str_radix(words[words.len() - 1 - index], 16).unwrap_or(0);
-  word >> (BTN_SOUTH % 64) & 1 == 1
+  word >> (key % 64) & 1 == 1
 }
 
 /// The name of a connected controller ("N64 Controller"), for the video player's button hints.
@@ -46,6 +58,7 @@ pub fn first_gamepad_name() -> Option<String> {
 
 struct Pad {
   file: File,
+  remote: bool,
   start: Option<Instant>,
   select: bool,
   fired: bool,
@@ -61,6 +74,7 @@ impl Watcher {
   pub fn start(home: bool, on_menu: impl Fn() + Send + 'static) -> Watcher {
     let stopped = Arc::new(AtomicBool::new(false));
     let flag = stopped.clone();
+    let remotes = super::tv_mode();
     std::thread::spawn(move || {
       let mut pads: HashMap<String, Pad> = HashMap::new();
       let mut next_scan = Instant::now();
@@ -71,9 +85,9 @@ impl Watcher {
           for entry in std::fs::read_dir("/dev/input").into_iter().flatten().flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
             let path = format!("/dev/input/{name}");
-            if name.starts_with("event") && !pads.contains_key(&path) && is_gamepad(&name) {
+            if name.starts_with("event") && !pads.contains_key(&path) && (is_gamepad(&name) || (remotes && is_remote(&name))) {
               if let Ok(file) = std::fs::OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(&path) {
-                pads.insert(path, Pad { file, start: None, select: false, fired: false });
+                pads.insert(path, Pad { file, remote: !is_gamepad(&name), start: None, select: false, fired: false });
               }
             }
           }
@@ -94,7 +108,11 @@ impl Watcher {
                   if kind != EV_KEY || value == 2 {
                     continue;
                   }
-                  if code == BTN_START {
+                  if pad.remote {
+                    if value != 0 && (REMOTE_KEYS.contains(&code) || (home && code == KEY_ESC)) {
+                      on_menu();
+                    }
+                  } else if code == BTN_START {
                     pad.start = (value != 0).then(Instant::now);
                     pad.fired = false;
                     if value != 0 && pad.select {
