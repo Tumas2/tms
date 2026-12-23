@@ -10,6 +10,8 @@ declare(strict_types=1);
 const COLLECTOR = 'a4bd95aedc7f9591b319de8fb274121562b81bf53b29cbcb19f52f1ace222345';
 const MOST_BYTES = 4200000;
 const MOST_PER_TMS = 20;
+// Each TMS, collected ones too.
+const MOST_PER_DAY = 10;
 const MOST_REPORTS = 200;
 const KEEP_DAYS = 30;
 
@@ -81,6 +83,17 @@ $kept = reports($inbox);
 if (count($kept) >= MOST_REPORTS || count(array_filter($kept, fn($name) => str_ends_with($name, "-$from.tmsr"))) >= MOST_PER_TMS) {
   answer(429, ['error' => 'Too many waiting']);
 }
+// Counted per day, one at a time.
+$count = fopen("$folder/today.json", 'c+');
+if (!$count || !flock($count, LOCK_EX)) answer(500, ['error' => 'Not counted']);
+$today = json_decode((string) stream_get_contents($count), true);
+if (!is_array($today) || ($today['day'] ?? '') !== date('Y-m-d')) $today = ['day' => date('Y-m-d'), 'sent' => []];
+if (($today['sent'][$from] ?? 0) >= MOST_PER_DAY) answer(429, ['error' => 'Enough for today']);
+$today['sent'][$from] = ($today['sent'][$from] ?? 0) + 1;
+ftruncate($count, 0);
+rewind($count);
+fwrite($count, json_encode($today));
+fclose($count);
 $name = time() . "-$code-$from.tmsr";
 if (file_put_contents("$inbox/$name.part", $body) !== strlen($body) || !rename("$inbox/$name.part", "$inbox/$name")) {
   @unlink("$inbox/$name.part");

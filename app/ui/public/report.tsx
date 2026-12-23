@@ -13,14 +13,15 @@ interface ReportingApp {
   log?: () => Promise<string>
 }
 
-type State = 'making' | 'waiting' | 'refused' | 'sent' | 'failed'
+type State = 'making' | 'waiting' | 'refused' | 'later' | 'sent' | 'failed'
 
-export const ReportForm = clientEntry(import.meta.url, function ReportForm(handle: Handle<{ kinds: { value: string; label: string }[]; url: string; stateUrl: string }>) {
+export const ReportForm = clientEntry(import.meta.url, function ReportForm(handle: Handle<{ kinds: { value: string; label: string }[]; url: string; stateUrl: string; code?: string }>) {
   let kind: string | null = null
   let note = ''
   let busy = false
   let failed: string | null = null
-  let code: string | null = null
+  // Given when the report is made already (Send a report now in Manage).
+  let code: string | null = handle.props.code ?? null
   let state: State = 'making'
 
   async function send() {
@@ -61,9 +62,11 @@ export const ReportForm = clientEntry(import.meta.url, function ReportForm(handl
       } catch {
         // Asked again.
       }
-      if (state === 'sent' || state === 'failed' || state === 'refused') return
+      if (state === 'sent' || state === 'failed' || state === 'refused' || state === 'later') return
     }
   }
+
+  if (code && typeof window !== 'undefined') setTimeout(() => void follow(), 0)
 
   return () => {
     if (code) {
@@ -84,7 +87,9 @@ export const ReportForm = clientEntry(import.meta.url, function ReportForm(handl
                   ? 'The internet doesn’t seem to work right now. TMS sends the report by itself when it does; you don’t need to do anything.'
                   : state === 'refused'
                     ? 'This TMS isn’t on the list for sending reports yet. It’s sent by itself once it is.'
-                    : 'Tell the person who helps you with TMS this code.'}
+                    : state === 'later'
+                      ? 'TMS has sent many reports today. This one goes by itself later.'
+                      : 'Tell the person who helps you with TMS this code.'}
               </p>
             </>
           )}

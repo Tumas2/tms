@@ -10,12 +10,12 @@ import { loadServerInfo } from '../data/server-info.ts'
 import { copyVersions, extraVersions, libraries, mediaFiles, sdrVersions, settings, smallVersions } from '../data/tables.ts'
 import { driveOf, findWarnings } from './health.ts'
 import { redact, sealReport } from './report-seal.ts'
-import { LOG_FILE } from './server-log.ts'
+import { recentLog } from './server-log.ts'
 
 // Reports about problems, for whoever looks after this TMS: "Something's wrong?" (app/actions/reports.tsx) sends the logs
 // and what's going on, locked (report-seal.ts), to a mailbox on TMS's website. Off until it's turned on in Manage ›
-// Reports; the mailbox only takes reports from the report IDs on its list. When it's on, TMS also sends one by itself
-// when it, or the TV app on its box, keeps stopping (at most once a day).
+// Reports; the mailbox only takes reports from the report IDs on its list. By itself, TMS sends one when it, or the TV app
+// on its box, keeps stopping (at most once a day), or every day for a week to follow a problem, or never: a choice there.
 //
 // A report waits in <data>/reports/outbox until it's sent. On a TMS box, box/tms-report.py works next to TMS through the
 // same folder: `box.json` tells it whether reports are on, `ask` asks for the box's own logs (it answers in `box.txt`),
@@ -27,13 +27,18 @@ const ON = 'reports_on'
 const ID = 'report_id'
 const SENT = 'reports_sent'
 const AUTOMATIC = 'report_automatic_at'
+const CHOICE = 'reports_by_itself'
+const DAILY = 'reports_daily'
 
 const DAY = 24 * 3600_000
 // The mailbox takes no bigger ones.
 const MOST_BYTES = 4_000_000
 const LOG_BYTES = 1_500_000
-// A report that can't be sent (no internet, or its ID isn't on the list yet) is tried again this long.
+// A report that can't be sent (no internet, or its ID isn't on the list yet) is tried again this long, waiting twice as
+// long each time, up to a day.
 const KEEP_TRYING = 14 * DAY
+const FIRST_WAIT = 5 * 60_000
+const MOST_WAITING = 10
 
 const folder = path.join(dataDir, 'reports')
 const outbox = path.join(folder, 'outbox')
@@ -42,8 +47,8 @@ export const reportKinds = { video: 'Video', sound: 'Sound', games: 'Games', oth
 export type ReportKind = keyof typeof reportKinds
 
 // making: the logs are being collected; waiting: not sent yet, tried again by itself; refused: the ID isn't on the list
-// (tried again too).
-export type ReportState = 'making' | 'waiting' | 'refused' | 'sent' | 'failed'
+// (tried again too); later: the mailbox has had enough of them today.
+export type ReportState = 'making' | 'waiting' | 'refused' | 'later' | 'sent' | 'failed'
 export interface SentReport {
   code: string
   at: number
@@ -80,10 +85,53 @@ export async function setReportsOn(db: Database, on: boolean) {
   await tellBox(db)
 }
 
+// What TMS sends by itself. 'daily' is for a week, crashes too; then it's back to the choice before.
+export const byItselfChoices = { off: 'Never', crashes: 'When TMS keeps crashing', daily: 'Every day for a week' } as const
+export type ByItself = keyof typeof byItselfChoices
+
+interface Daily {
+  until: number
+  // The last one sent; 0 before the first.
+  last: number
+  before: ByItself
+}
+
+async function daily(db: Database): Promise<Daily | null> {
+  try {
+    return JSON.parse((await get(db, DAILY)) ?? 'null')
+  } catch {
+    return null
+  }
+}
+
+export async function reportsByItself(db: Database, now = Date.now()): Promise<{ choice: ByItself; until: number | null }> {
+  let choice = ((await get(db, CHOICE)) ?? 'crashes') as ByItself
+  if (choice !== 'daily') return { choice, until: null }
+  let week = await daily(db)
+  if (week && now < week.until) return { choice, until: week.until }
+  return { choice: week?.before ?? 'crashes', until: null }
+}
+
+export async function setReportsByItself(db: Database, choice: ByItself, now = Date.now()) {
+  let before = await reportsByItself(db, now)
+  if (choice === 'daily' && before.choice !== 'daily') await put(db, DAILY, JSON.stringify({ until: now + 7 * DAY, last: 0, before: before.choice } satisfies Daily))
+  await put(db, CHOICE, choice)
+  await tellBox(db)
+}
+
+// Today's report of the week, when it's time. The last one is on the seventh day.
+export async function dailyDue(db: Database, now = Date.now()): Promise<boolean> {
+  if ((await reportsByItself(db, now)).choice !== 'daily') return false
+  let week = await daily(db)
+  if (!week || now - week.last < DAY) return false
+  await put(db, DAILY, JSON.stringify({ ...week, last: now }))
+  return true
+}
+
 async function tellBox(db: Database) {
   let on = await reportsOn(db)
   fs.mkdirSync(folder, { recursive: true, mode: 0o700 })
-  fs.writeFileSync(path.join(folder, 'box.json'), JSON.stringify({ on, id: on ? await reportId(db) : null, mailbox: MAILBOX }), { mode: 0o600 })
+  fs.writeFileSync(path.join(folder, 'box.json'), JSON.stringify({ on, by_itself: (await reportsByItself(db)).choice !== 'off', id: on ? await reportId(db) : null, mailbox: MAILBOX }), { mode: 0o600 })
 }
 
 // --- What was sent ---
@@ -119,24 +167,6 @@ async function newCode(db: Database): Promise<string> {
 }
 
 // --- Making one ---
-
-export function tail(file: string, bytes: number): string {
-  let handle: number
-  try {
-    handle = fs.openSync(file, 'r')
-  } catch {
-    return ''
-  }
-  try {
-    let size = fs.fstatSync(handle).size
-    let start = Math.max(0, size - bytes)
-    let buffer = Buffer.alloc(size - start)
-    let read = fs.readSync(handle, buffer, 0, buffer.length, start)
-    return buffer.subarray(0, read).toString('utf8')
-  } finally {
-    fs.closeSync(handle)
-  }
-}
 
 // The box's own logs (the TV app, updates, heat, Wi-Fi), when TMS runs on a box with box/tms-report.py.
 async function boxLogs(): Promise<string | null> {
@@ -210,7 +240,7 @@ export async function collectReport(db: Database, code: string, input: ReportInp
     failedJobs: await part(() => failedJobs(db)),
     devices: await part(async () => (await listDevices(db)).map((d) => ({ ...d, last_seen: new Date(d.last_seen).toISOString() }))),
   }
-  let files: Record<string, string> = { 'about.json': JSON.stringify(about, null, 2), 'tms.log': tail(LOG_FILE, LOG_BYTES) }
+  let files: Record<string, string> = { 'about.json': JSON.stringify(about, null, 2), 'tms.log': recentLog(LOG_BYTES) }
   if (input.appLog) files['app.log'] = input.appLog.slice(-LOG_BYTES)
   let box = await part(boxLogs)
   if (typeof box === 'string') files['box.log'] = box.slice(-LOG_BYTES * 2)
@@ -250,6 +280,12 @@ export async function startReport(db: Database, input: ReportInput): Promise<str
 // --- Sending ---
 
 let sending: Promise<void> | null = null
+// How often each waiting report was tried, since TMS started.
+const tried = new Map<string, { count: number; next: number }>()
+
+export function retryAfter(triesBefore: number): number {
+  return Math.min(DAY, FIRST_WAIT * 2 ** triesBefore)
+}
 
 export function sendOutbox(db: Database): Promise<void> {
   sending ??= sendAll(db).finally(() => (sending = null))
@@ -258,10 +294,20 @@ export function sendOutbox(db: Database): Promise<void> {
 
 async function sendAll(db: Database) {
   if (!(await reportsOn(db))) return
-  let names = fs.existsSync(outbox) ? fs.readdirSync(outbox).filter((name) => /^\d{4}\.tmsr$/.test(name)) : []
-  for (let name of names) {
+  let age = (name: string) => Date.now() - fs.statSync(path.join(outbox, name)).mtimeMs
+  // The newest first; what's too much is dropped.
+  let names = fs.existsSync(outbox) ? fs.readdirSync(outbox).filter((name) => /^\d{4}\.tmsr$/.test(name)).sort((a, b) => age(a) - age(b)) : []
+  for (let name of names.slice(MOST_WAITING)) {
+    fs.rmSync(path.join(outbox, name), { force: true })
+    await remember(db, name.slice(0, 4), { state: 'failed' })
+  }
+  let sentOne = false
+  for (let name of names.slice(0, MOST_WAITING)) {
     let file = path.join(outbox, name)
     let code = name.slice(0, 4)
+    let tries = tried.get(code) ?? { count: 0, next: 0 }
+    // Once one got through, the others can too.
+    if (Date.now() < tries.next && !sentOne) continue
     let state: ReportState = 'waiting'
     try {
       let response = await fetch(MAILBOX, {
@@ -272,11 +318,18 @@ async function sendAll(db: Database) {
       })
       if (response.ok) state = 'sent'
       else if (response.status === 403) state = 'refused'
+      else if (response.status === 429) state = 'later'
       else console.warn(`Sending report ${code}: the mailbox answered ${response.status}`)
     } catch (error) {
       console.warn(`Sending report ${code}: ${(error as Error).message}`)
     }
-    if (state === 'sent' || Date.now() - fs.statSync(file).mtimeMs > KEEP_TRYING) fs.rmSync(file, { force: true })
+    if (state === 'sent') sentOne = true
+    let over = state !== 'sent' && age(name) > KEEP_TRYING
+    if (over) state = 'failed'
+    if (state === 'sent' || over) {
+      fs.rmSync(file, { force: true })
+      tried.delete(code)
+    } else tried.set(code, { count: tries.count + 1, next: Date.now() + retryAfter(tries.count) })
     await remember(db, code, { state })
   }
 }
@@ -284,7 +337,7 @@ async function sendAll(db: Database) {
 // --- By itself ---
 
 async function automatic(db: Database, what: string) {
-  if (!(await reportsOn(db))) return
+  if (!(await reportsOn(db)) || (await reportsByItself(db)).choice === 'off') return
   if (Date.now() - Number((await get(db, AUTOMATIC)) ?? 0) < DAY) return
   await put(db, AUTOMATIC, String(Date.now()))
   await startReport(db, { what })
@@ -328,6 +381,7 @@ export async function startReportWorker(db: Database) {
       fs.rmSync(wanted, { force: true })
       await automatic(db, what || 'The box asked for a report')
     }
+    if ((await reportsOn(db)) && (await dailyDue(db))) await startReport(db, { what: 'The daily report' })
     await sendOutbox(db)
   }
   setInterval(() => void run().catch((error) => console.error('Sending reports failed:', error)), 5 * 60_000)

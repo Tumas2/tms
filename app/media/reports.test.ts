@@ -3,7 +3,8 @@ import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
 import { openReport, redact, sealReport } from './report-seal.ts'
-import { keepsStopping } from './reports.ts'
+import { db, migrateDatabase } from '../data/db.ts'
+import { dailyDue, keepsStopping, reportsByItself, retryAfter, setReportsByItself } from './reports.ts'
 
 describe('reports', () => {
   it('opens only with the private key, and only unchanged', () => {
@@ -30,6 +31,29 @@ describe('reports', () => {
     for (let secret of ['tms_user=abc', 's3cret', 'hunter22', '123456789', '0123456789abcdef']) assert.equal(text.includes(secret), false, secret)
     assert.ok(text.includes('https://feeds.example.com/rss?'))
     assert.ok(text.includes('search?q=dune'))
+  })
+
+  it('is quick with an endless line', () => {
+    let started = Date.now()
+    for (let piece of ['a', 'http://a', 'a:', 'cookie', 'a://b:']) redact(piece.repeat(1_500_000 / piece.length))
+    assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`)
+  })
+
+  it('waits longer each time, up to a day', () => {
+    assert.deepEqual([0, 1, 2, 20].map((n) => retryAfter(n) / 60_000), [5, 10, 20, 1440])
+  })
+
+  it('sends one a day for a week, then goes back to the choice before', async () => {
+    await migrateDatabase()
+    let hour = 3600_000
+    let start = Date.now()
+    await setReportsByItself(db, 'off', start)
+    await setReportsByItself(db, 'daily', start)
+    let sent = 0
+    for (let h = 0; h < 24 * 10; h++) if (await dailyDue(db, start + h * hour)) sent++
+    assert.equal(sent, 7)
+    assert.equal((await reportsByItself(db, start + 6 * 24 * hour)).choice, 'daily')
+    assert.equal((await reportsByItself(db, start + 8 * 24 * hour)).choice, 'off')
   })
 
   it('sees TMS stopping again and again, not restarts someone asked for', () => {

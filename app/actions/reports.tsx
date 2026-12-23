@@ -3,8 +3,8 @@ import { redirect } from 'remix/response/redirect'
 import { createController } from 'remix/router'
 
 import { currentDeviceId, isDeviceId } from '../data/devices.ts'
-import { reportId, reportKinds, reportsOn, sentReports, setReportsOn, startReport } from '../media/reports.ts'
-import type { ReportKind, ReportState, SentReport } from '../media/reports.ts'
+import { byItselfChoices, reportId, reportKinds, reportsByItself, reportsOn, sentReports, setReportsByItself, setReportsOn, startReport } from '../media/reports.ts'
+import type { ByItself, ReportKind, ReportState, SentReport } from '../media/reports.ts'
 import { logPageError } from '../media/server-log.ts'
 import { routes } from '../routes.ts'
 import { ReportForm } from '../ui/public/report.tsx'
@@ -17,13 +17,14 @@ const STATES: Record<ReportState, string> = {
   making: 'Being made',
   waiting: 'Waiting for the internet',
   refused: 'Not on the list yet: tried again by itself',
+  later: 'Too many today: sent later',
   sent: 'Sent',
   failed: 'Didn’t work',
 }
 
-function ReportsPage(handle: Handle<{ on: boolean; id: string | null; sent: SentReport[] }>) {
+function ReportsPage(handle: Handle<{ on: boolean; id: string | null; byItself: { choice: ByItself; until: number | null }; made: string | null; sent: SentReport[] }>) {
   return () => {
-    let { on, id, sent } = handle.props
+    let { on, id, byItself, made, sent } = handle.props
     return (
       <Document title="Reports" nav="manage" crumbs={[{ label: 'Manage' }]}>
         <h1>Manage</h1>
@@ -31,7 +32,7 @@ function ReportsPage(handle: Handle<{ on: boolean; id: string | null; sent: Sent
         <h2>Reports about problems</h2>
         <p class="muted" style="max-width: 760px">
           For when someone else looks after this TMS for you. When it’s on, <strong>Something’s wrong?</strong> is in the menu: it sends them the
-          logs, so they can see what went wrong. TMS also sends a report <strong>by itself</strong> when it keeps stopping, at most once a day.
+          logs, so they can see what went wrong.
         </p>
         <p class="muted" style="max-width: 760px">
           A report has error messages, versions, and details about this TMS and its devices. Names of movies, music and files can be in it, and
@@ -43,6 +44,31 @@ function ReportsPage(handle: Handle<{ on: boolean; id: string | null; sent: Sent
             {on ? 'Turn off' : 'Turn on'}
           </button>
         </form>
+        {on && (
+          <section class="form-card" style="margin-top: 20px">
+            <h2>Send by itself</h2>
+            <p class="muted">
+              {byItself.until
+                ? `A report every day until ${new Date(byItself.until).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}, and when TMS keeps crashing. Then it goes back to what it was.`
+                : byItself.choice === 'crashes'
+                  ? 'TMS sends a report when it, or the TV app on its box, keeps crashing. At most one a day.'
+                  : 'TMS only sends a report when someone presses the button.'}
+            </p>
+            <form method="post" action={routes.reports.byItself.href()} class="choice-row">
+              {Object.entries(byItselfChoices).map(([value, label]) => (
+                <button key={value} type="submit" name="by_itself" value={value} class={byItself.choice === value ? 'primary' : undefined} aria-pressed={byItself.choice === value ? 'true' : 'false'}>
+                  {label}
+                </button>
+              ))}
+            </form>
+          </section>
+        )}
+        {on && made && <ReportForm key={made} kinds={[]} url="" stateUrl={routes.reports.state.href({ code: 'CODE' })} code={made} />}
+        {on && !made && (
+          <form method="post" action={routes.reports.now.href()} style="margin: 20px 0">
+            <button type="submit">Send a report now</button>
+          </form>
+        )}
         {on && id && (
           <div class="form-card" style="margin-top: 20px">
             <h3 style="margin-top: 0">This TMS’s report ID</h3>
@@ -53,13 +79,6 @@ function ReportsPage(handle: Handle<{ on: boolean; id: string | null; sent: Sent
               Reports only arrive once the person who looks after TMS has added this ID to their list. Give it to nobody else.
             </p>
           </div>
-        )}
-        {on && (
-          <p>
-            <a href={routes.reports.index.href()} class="button">
-              Something’s wrong?
-            </a>
-          </p>
         )}
         {sent.length > 0 && (
           <>
@@ -127,11 +146,22 @@ export const reportsController = createController(routes.reports, {
     },
     async manage(context) {
       let on = await reportsOn(context.db)
-      return context.render(<ReportsPage on={on} id={on ? await reportId(context.db) : null} sent={await sentReports(context.db)} />)
+      return context.render(<ReportsPage on={on} id={on ? await reportId(context.db) : null} byItself={await reportsByItself(context.db)} made={/^\d{4}$/.exec(context.url.searchParams.get('made') ?? '')?.[0] ?? null} sent={await sentReports(context.db)} />)
     },
     async save(context) {
       await setReportsOn(context.db, context.formData.get('on') === 'yes')
       return redirect(routes.reports.manage.href(), 303)
+    },
+    async byItself(context) {
+      let choice = context.formData.get('by_itself')
+      if (typeof choice === 'string' && Object.hasOwn(byItselfChoices, choice)) await setReportsByItself(context.db, choice as ByItself)
+      return redirect(routes.reports.manage.href(), 303)
+    },
+    async now(context) {
+      if (!(await reportsOn(context.db))) return redirect(routes.reports.manage.href(), 303)
+      let device = { id: currentDeviceId(context.request), browser: context.request.headers.get('User-Agent') ?? '', page: '', app: '' }
+      let code = await startReport(context.db, { what: 'Sent from Manage', device })
+      return redirect(`${routes.reports.manage.href()}?made=${code}`, 303)
     },
     async pageError(context) {
       logPageError(await context.request.json().catch(() => null), context.request.headers.get('User-Agent') ?? '')

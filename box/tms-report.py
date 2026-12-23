@@ -2,7 +2,7 @@
 """The TMS box's part of reports about problems (app/media/reports.ts in TMS), as root:
   tms-report ask     TMS asked for the box's own logs (tms-report-ask.path): the TV app, updates, heat, Wi-Fi
   tms-report watch   every 5 minutes (tms-report.timer): a TV app or TMS that keeps stopping, or a TMS that doesn't
-                     answer, makes a report by itself, at most once a day, and only when reports are on in TMS
+                     answer, makes a report by itself, at most once a day, and only when TMS's reports may go by themselves
 TMS and this script meet in <TMS's data>/reports. When TMS doesn't run, this script locks and sends the report itself, in
 the same format as app/media/report-seal.ts."""
 import gzip
@@ -96,11 +96,12 @@ def box_logs():
 
 def redact(text):
     """The most important of app/media/report-seal.ts's redact, for when TMS doesn't run."""
+    text = '\n'.join(line if len(line) < 5000 else line[:5000] + ' [cut]' for line in text.split('\n'))
     text = re.sub(r'(?i)((?:set-)?cookie["\']?\s*[:=]\s*)[^\r\n]+', r'\1[left out]', text)
     text = re.sub(r'(?i)(authorization["\']?\s*[:=]\s*)[^\r\n]+', r'\1[left out]', text)
     text = re.sub(r'(?i)((?:api[_-]?key|access[_-]?token|client[_-]?secret|password|passwd|psk)["\']?\s*[:=]\s*["\']?)[^\s"\'&,}]+', r'\1[left out]', text)
-    text = re.sub(r'(\w+://)[^\s/@"\']+:[^\s/@"\']+@', r'\1[left out]@', text)
-    return re.sub(r'(https?://(?!localhost|127\.|10\.|192\.168\.)[^\s?"\'<>]+\?)[^\s"\'<>]+', r'\1[left out]', text)
+    text = re.sub(r'\b(\w{1,20}://)[^\s/@:"\']{1,200}:[^\s/@"\']{1,200}@', r'\1[left out]@', text)
+    return re.sub(r'(https?://(?!localhost|127\.|10\.|192\.168\.)[^\s?"\'<>]{1,2000}\?)[^\s"\'<>]+', r'\1[left out]', text)
 
 
 def openssl(*args, data):
@@ -207,7 +208,7 @@ def watch():
     # Right after a start, TMS may still be starting.
     if not answering and time.clock_gettime(time.CLOCK_BOOTTIME) < 600:
         return
-    problem = look(state, time.time(), {unit: restarts(unit) for unit in ('tms-tv', 'tms')}, answering) if settings.get('on') else None
+    problem = look(state, time.time(), {unit: restarts(unit) for unit in ('tms-tv', 'tms')}, answering) if settings.get('on') and settings.get('by_itself', True) else None
     with open(STATE + '.part', 'w') as file:
         json.dump(state, file)
     os.replace(STATE + '.part', STATE)

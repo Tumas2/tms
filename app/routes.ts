@@ -43,6 +43,9 @@ export const routes = route({
     state: get('/api/report/:code'),
     manage: get('/manage/reports'),
     save: post('/manage/reports'),
+    // What TMS sends by itself (by_itself=off|crashes|daily), and one right away.
+    byItself: post('/manage/reports/by-itself'),
+    now: post('/manage/reports/now'),
     pageError: post('/api/page-error'),
   },
   // Export to a USB drive and import from one: the Manage pages, and JSON for them and the TV.

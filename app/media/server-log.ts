@@ -4,18 +4,70 @@ import { format } from 'node:util'
 
 import { dataDir } from '../data/db.ts'
 
-// TMS's own log, in its data folder, kept forever: what it
+// TMS's own log, in its data folder: what it
 // prints (messages, warnings, errors), and requests that failed (status 500 and up) or were slow (3 s or more).
-// Before, these only went to the container's output, which every update replaced. <data>/logs/tms.log, appended to.
+// Before, these only went to the container's output, which every update replaced. <data>/logs/tms.log, appended to; when
+// it's big it becomes tms.old.log, in place of the one before, so the two never take more than about 20 MB.
 
 const LOG_DIR = path.join(dataDir, 'logs')
-export const LOG_FILE = path.join(LOG_DIR, 'tms.log')
+const LOG_FILE = path.join(LOG_DIR, 'tms.log')
+const OLD_FILE = path.join(LOG_DIR, 'tms.old.log')
+const MOST_BYTES = 10_000_000
 const SLOW_MS = 3000
 
 let stream: fs.WriteStream | null = null
+let size = 0
+
+function open() {
+  size = fs.existsSync(LOG_FILE) ? fs.statSync(LOG_FILE).size : 0
+  let opened = fs.createWriteStream(LOG_FILE, { flags: 'a' })
+  opened.on('error', () => {
+    if (stream === opened) stream = null
+  })
+  stream = opened
+}
 
 function write(level: string, text: string) {
-  stream?.write(`${new Date().toISOString()} ${level} ${text}\n`)
+  if (!stream) return
+  let line = `${new Date().toISOString()} ${level} ${text}\n`
+  size += Buffer.byteLength(line)
+  if (size > MOST_BYTES) {
+    // What the old stream still has to write follows the file to its new name.
+    try {
+      stream.end()
+      fs.renameSync(LOG_FILE, OLD_FILE)
+      open()
+      size += Buffer.byteLength(line)
+    } catch {
+      stream = null
+      return
+    }
+  }
+  stream.write(line)
+}
+
+function tail(file: string, bytes: number): string {
+  let handle: number
+  try {
+    handle = fs.openSync(file, 'r')
+  } catch {
+    return ''
+  }
+  try {
+    let end = fs.fstatSync(handle).size
+    let start = Math.max(0, end - bytes)
+    let buffer = Buffer.alloc(end - start)
+    let read = fs.readSync(handle, buffer, 0, buffer.length, start)
+    return buffer.subarray(0, read).toString('utf8')
+  } finally {
+    fs.closeSync(handle)
+  }
+}
+
+// The end of the log, for a report about a problem.
+export function recentLog(bytes: number): string {
+  let now = tail(LOG_FILE, bytes)
+  return now.length < bytes ? tail(OLD_FILE, bytes - now.length) + now : now
 }
 
 // Mirrors console.log, console.warn and console.error into the log file (they still print as before).
@@ -23,8 +75,7 @@ export function startServerLog() {
   if (stream) return
   try {
     fs.mkdirSync(LOG_DIR, { recursive: true })
-    stream = fs.createWriteStream(LOG_FILE, { flags: 'a' })
-    stream.on('error', () => (stream = null))
+    open()
   } catch {
     return
   }

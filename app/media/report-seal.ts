@@ -47,12 +47,14 @@ export function openReport(sealed: Buffer, privateKey: string): Record<string, s
 
 // Takes out what a log may hold but a report mustn't: the given secrets, cookies, passwords and keys, and what comes
 // after the ? in addresses on the internet (a private podcast's address has its key there).
+// Very long lines are cut: one endless line would keep TMS busy for minutes.
 export function redact(text: string, secrets: string[] = []): string {
   for (let secret of secrets) if (secret.length >= 8) text = text.replaceAll(secret, '[left out]')
   return text
+    .replace(/[^\n]{5000,}/g, (line) => `${line.slice(0, 5000)}… [cut]`)
     .replace(/((?:set-)?cookie["']?\s*[:=]\s*)[^\r\n]+/gi, '$1[left out]')
     .replace(/(authorization["']?\s*[:=]\s*)[^\r\n]+/gi, '$1[left out]')
     .replace(/((?:api[_-]?key|access[_-]?token|client[_-]?secret|password|passwd|psk)["']?\s*[:=]\s*["']?)[^\s"'&,}]+/gi, '$1[left out]')
-    .replace(/(\w+:\/\/)[^\s/@"']+:[^\s/@"']+@/g, '$1[left out]@')
-    .replace(/(https?:\/\/(?!localhost|127\.|10\.|192\.168\.)[^\s?"'<>]+\?)[^\s"'<>]+/g, '$1[left out]')
+    .replace(/\b(\w{1,20}:\/\/)[^\s/@:"']{1,200}:[^\s/@"']{1,200}@/g, '$1[left out]@')
+    .replace(/(https?:\/\/(?!localhost|127\.|10\.|192\.168\.)[^\s?"'<>]{1,2000}\?)[^\s"'<>]+/g, '$1[left out]')
 }
