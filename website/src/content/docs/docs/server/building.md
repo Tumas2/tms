@@ -2,7 +2,7 @@
 title: Building from source
 description: How TMS is made, and how to run it from the code.
 sidebar:
-  order: 6
+  order: 7
 ---
 
 TMS is free software under the [GNU AGPL v3.0](https://github.com/Tumas2/tms/blob/main/LICENSE). The code is on

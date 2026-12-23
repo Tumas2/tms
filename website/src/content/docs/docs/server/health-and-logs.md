@@ -21,3 +21,6 @@ away.
 
 TMS keeps its own log in its data folder, at `data/logs/tms.log`. It holds TMS's messages, warnings and errors, plus
 requests that failed or took 3 seconds or more. It's kept across updates.
+When it reaches 10 MB it becomes `tms.old.log` and a new one starts, so the two take about 20 MB at most.
+
+If TMS's maintainer looks after your TMS, it can send them the logs: see [Something's wrong?](/docs/server/problem-reports/).
