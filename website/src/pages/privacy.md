@@ -34,7 +34,7 @@ Like any website, each of these services sees your home's internet address when 
 | Each podcast's own host | Checking for episodes, downloading them and showing the podcast's picture | An ordinary request, as from any podcast app |
 | [EmulatorJS](https://emulatorjs.org) | Playing a game in the browser | A request for the emulator, not the game |
 | libretro | The Windows and Linux app fetching RetroArch, if your server doesn't have it | An ordinary download |
-| GitHub | The server, the apps and the TV box checking for a new version, and downloading it | An ordinary download |
+| GitHub | The server, the apps and the TV box checking for a new version, and downloading it. The server also fetches the apps' emulators there, the first time each is needed | An ordinary download |
 
 With a TMDB key, new movies are looked up by themselves. You can turn that off in **Manage › Online info**. The other
 lookups happen when you search, or for things you've already matched. While you choose a match, your browser loads the

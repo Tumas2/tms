@@ -47,12 +47,14 @@ browser too.
 
 ## Emulators for the apps
 
-Games in the browser work right away. For the apps, put the emulators on your server once:
+There's nothing to set up. The first time an app needs an emulator, your TMS server downloads it and passes it on. After
+that it's kept on the server.
 
-1. Download the files from the [emulators-2 release](https://github.com/Tumas2/tms/releases/tag/emulators-2) on GitHub.
-2. Put them in `data/emulators/emulators-2/` in your TMS folder, as they are, without unpacking them.
-
-Each app then gets the ones it needs from TMS.
+:::note[A server without internet]
+Download the files from the [emulators-2 release](https://github.com/Tumas2/tms/releases/tag/emulators-2) on another
+computer, and put them in `data/emulators/emulators-2/` in your TMS folder, without unpacking them. TMS before 0.2.2
+needs this too.
+:::
 
 ## Saves
 
