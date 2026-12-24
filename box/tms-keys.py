@@ -139,10 +139,16 @@ def is_remote(event):
     return bool(bits) and not bits & PAD_BUTTONS
 
 
+def is_mouse(event):
+    """Whether it moves a pointer (a mouse, or a remote's mouse mode)."""
+    return any(int(word, 16) for word in sysfs(event, 'capabilities/rel').split()) and 0x110 in key_bits(event)
+
+
 class Device:
     def __init__(self, event):
         self.event = event
         self.kind, self.name = remote_kind(event)
+        self.mouse = is_mouse(event)
         self.fd = os.open(f'/dev/input/{event}', os.O_RDONLY | os.O_NONBLOCK)
         self.grabbed = False
         self.down = {}
@@ -183,6 +189,9 @@ class Uinput:
         fcntl.ioctl(self.fd, UI_DEV_SETUP, setup)
         fcntl.ioctl(self.fd, UI_DEV_CREATE)
 
+    def close(self):
+        os.close(self.fd)
+
     def send(self, type_, code, value):
         os.write(self.fd, EVENT.pack(0, 0, type_, code, value))
         self.dirty = True
@@ -197,15 +206,26 @@ class Output:
     def __init__(self):
         # Keys, not mouse, controller or tablet buttons (or it would look like a game controller).
         self.keys = Uinput(OWN_NAME, [*range(1, 0x100), *range(0x160, 0x2c0)], ())
-        # X, Y, HWHEEL, WHEEL, WHEEL_HI_RES, HWHEEL_HI_RES
-        self.pointer = Uinput(OWN_POINTER, list(MOUSE_BUTTONS), (0, 1, 6, 8, 11, 12))
+        self.pointer = None
+
+    def want_pointer(self, wanted):
+        """Only while a remote with a mouse is there: cage draws a pointer in the middle of the screen as soon as there's
+        any mouse, moved or not."""
+        if wanted and not self.pointer:
+            # X, Y, HWHEEL, WHEEL, WHEEL_HI_RES, HWHEEL_HI_RES
+            self.pointer = Uinput(OWN_POINTER, list(MOUSE_BUTTONS), (0, 1, 6, 8, 11, 12))
+        elif not wanted and self.pointer:
+            self.pointer.close()
+            self.pointer = None
 
     def send(self, type_, code, value):
         if type_ == EV_SYN:
             self.keys.sync()
-            self.pointer.sync()
+            if self.pointer:
+                self.pointer.sync()
         elif type_ == EV_REL or (type_ == EV_KEY and code in MOUSE_BUTTONS):
-            self.pointer.send(type_, code, value)
+            if self.pointer:
+                self.pointer.send(type_, code, value)
         else:
             self.keys.send(type_, code, value)
 
@@ -334,6 +354,7 @@ def main():
             except (OSError, ValueError):
                 learning_until = 0.0
             learning = learning_until > now
+            out.want_pointer(any(d.mouse for d in devices.values()))
             for d in devices.values():
                 d.grab(learning or bool(mappings.get(d.kind)))
             kinds = {}

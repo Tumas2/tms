@@ -47,6 +47,7 @@ button, .button, input[type=submit], summary.button, ::file-selector-button {
 }
 button:hover, .button:hover, ::file-selector-button:hover { background: var(--control-hover); }
 button:disabled { opacity: 0.5; cursor: default; }
+[data-tv]:not([data-pointer]), [data-tv]:not([data-pointer]) * { cursor: none !important; }
 .primary { background: var(--accent); color: #fff; }
 .primary:hover { background: #ff554e; }
 input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), select, textarea {
