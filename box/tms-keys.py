@@ -189,9 +189,6 @@ class Uinput:
         fcntl.ioctl(self.fd, UI_DEV_SETUP, setup)
         fcntl.ioctl(self.fd, UI_DEV_CREATE)
 
-    def close(self):
-        os.close(self.fd)
-
     def send(self, type_, code, value):
         os.write(self.fd, EVENT.pack(0, 0, type_, code, value))
         self.dirty = True
@@ -206,32 +203,73 @@ class Output:
     def __init__(self):
         # Keys, not mouse, controller or tablet buttons (or it would look like a game controller).
         self.keys = Uinput(OWN_NAME, [*range(1, 0x100), *range(0x160, 0x2c0)], ())
-        self.pointer = None
+        # X, Y, HWHEEL, WHEEL, WHEEL_HI_RES, HWHEEL_HI_RES
+        self.pointer = Uinput(OWN_POINTER, list(MOUSE_BUTTONS), (0, 1, 6, 8, 11, 12))
 
-    def want_pointer(self, wanted):
-        """Only while a remote with a mouse is there: cage draws a pointer in the middle of the screen as soon as there's
-        any mouse, moved or not."""
-        if wanted and not self.pointer:
-            # X, Y, HWHEEL, WHEEL, WHEEL_HI_RES, HWHEEL_HI_RES
-            self.pointer = Uinput(OWN_POINTER, list(MOUSE_BUTTONS), (0, 1, 6, 8, 11, 12))
-        elif not wanted and self.pointer:
-            self.pointer.close()
-            self.pointer = None
+    def nudge(self):
+        """One pixel there and back."""
+        for step in (1, -1):
+            self.pointer.send(EV_REL, 0, step)
+            self.pointer.sync()
+            time.sleep(0.05)
 
     def send(self, type_, code, value):
         if type_ == EV_SYN:
             self.keys.sync()
-            if self.pointer:
-                self.pointer.sync()
+            self.pointer.sync()
         elif type_ == EV_REL or (type_ == EV_KEY and code in MOUSE_BUTTONS):
-            if self.pointer:
-                self.pointer.send(type_, code, value)
+            self.pointer.send(type_, code, value)
         else:
             self.keys.send(type_, code, value)
 
     def key(self, code, value):
         self.send(EV_KEY, code, value)
         self.send(EV_SYN, 0, 0)
+
+
+class Stillness:
+    """Makes the pages hide the mouse pointer. cage draws one in the middle of the screen when the TV app starts and whenever
+    a mouse is plugged in (many controllers and remotes say they're one), and the app gets to hide it only once it moves:
+    a pixel is enough."""
+
+    # Seconds after the TV app started (its page takes a while), and after the rest.
+    AFTER_START = (5, 10, 20, 40)
+    AFTER = (2, 5)
+
+    def __init__(self):
+        self.running = {}
+        self.at = []
+
+    def changed(self, now, delays=AFTER):
+        self.at = sorted(self.at + [now + d for d in delays])
+
+    def look(self, now, running):
+        """running: the pids of the TV app, the video player and the emulators, by name."""
+        if running.get('tms', set()) - self.running.get('tms', set()):
+            self.changed(now, self.AFTER_START)
+        elif any(self.running.get(name, set()) - pids for name, pids in running.items() if name != 'tms'):
+            # A video or game ended: the app's page is in front again.
+            self.changed(now)
+        self.running = running
+
+    def due(self, now):
+        due = [t for t in self.at if t <= now]
+        self.at = [t for t in self.at if t > now]
+        return bool(due)
+
+
+def running(names=('tms', 'mpv', 'retroarch', 'eden')):
+    found = {name: set() for name in names}
+    for pid in os.listdir('/proc'):
+        if pid.isdigit():
+            try:
+                with open(f'/proc/{pid}/comm') as file:
+                    name = file.read().strip()
+            except OSError:
+                continue
+            if name in found:
+                found[name].add(pid)
+    return found
 
 
 # --- Jobs done here ---
@@ -313,6 +351,7 @@ def make_folder():
 def main():
     out = Output()
     devices = {}
+    still = Stillness()
     mappings, mappings_seen = {}, None
     status = {'devices': [], 'last': None}
     learning_until = 0.0
@@ -333,10 +372,15 @@ def main():
                     try:
                         devices[event] = Device(event)
                         log(f'{event}: {devices[event].name} ({devices[event].kind})')
+                        if devices[event].mouse:
+                            still.changed(now)
                     except OSError as e:
                         log(f'{event}: {e}')
             for event in set(devices) - present:
                 devices.pop(event).close()
+            still.look(now, running())
+            if still.due(now):
+                out.nudge()
             # The settings, when changed.
             path = os.path.join(KEYS_DIR, 'mappings.json')
             try:
@@ -354,7 +398,6 @@ def main():
             except (OSError, ValueError):
                 learning_until = 0.0
             learning = learning_until > now
-            out.want_pointer(any(d.mouse for d in devices.values()))
             for d in devices.values():
                 d.grab(learning or bool(mappings.get(d.kind)))
             kinds = {}

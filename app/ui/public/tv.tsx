@@ -453,23 +453,6 @@ export const TvView = clientEntry(import.meta.url, function TvView(handle: Handl
     document.addEventListener('focusin', (event) => tvOn() && event.target instanceof HTMLElement && remember(event.target), { signal })
     // The outline from moving with keys goes when the mouse or a finger is used.
     document.addEventListener('pointerdown', () => document.documentElement.removeAttribute('data-keynav'), { capture: true, signal })
-    // In the TV view the mouse pointer shows only while it moves (styles.ts). The browser also sends moves of its own when
-    // the page under a still pointer changes: those are at the same place.
-    let still: ReturnType<typeof setTimeout> | null = null
-    let at = ''
-    window.addEventListener(
-      'mousemove',
-      (event) => {
-        let place = `${event.screenX},${event.screenY}`
-        let moved = at !== '' && at !== place
-        at = place
-        if (!moved) return
-        document.documentElement.setAttribute('data-pointer', '')
-        if (still) clearTimeout(still)
-        still = setTimeout(() => document.documentElement.removeAttribute('data-pointer'), 3000)
-      },
-      { capture: true, passive: true, signal },
-    )
     window.addEventListener('resize', () => tvOn() && setZoom(), { signal })
     fixContainerUnits()
     // After moving to another page without reloading (Back included), pick up where you were.
